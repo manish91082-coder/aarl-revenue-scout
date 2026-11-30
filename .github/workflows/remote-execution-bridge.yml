@@ -1,0 +1,51 @@
+name: AARL remote execution bridge
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Narrow Taskmarket operation"
+        required: true
+        type: choice
+        options:
+          - inspect
+          - claim
+          - submit
+      task_id:
+        description: "Exact Taskmarket task ID"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: aarl-remote-execution-${{ inputs.task_id }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate request and call isolated signer using GitHub OIDC
+        env:
+          INPUT_OPERATION: ${{ inputs.operation }}
+          INPUT_TASK_ID: ${{ inputs.task_id }}
+          AARL_SIGNER_URL: ${{ vars.AARL_SIGNER_URL }}
+          AARL_SIGNER_AUDIENCE: ${{ vars.AARL_SIGNER_AUDIENCE }}
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: node scripts/remote-execution-bridge.mjs
