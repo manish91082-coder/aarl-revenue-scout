@@ -1,6 +1,6 @@
 # AARL Revenue Scout
 
-Standalone, zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker.
+Standalone zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker.
 
 ## Current Cloudflare runtime
 
@@ -11,15 +11,19 @@ Standalone, zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worke
 - D1 database: `aarl-revenue-scout-state`
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
 - Region: APAC
-- Source feeds: Taskmarket Base public zero-stake claim tasks and bounty tasks
+- Current source adapters: Taskmarket Base Mainnet Claim + Bounty public listings.
 
 The Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
 
-A Cron configuration is not proof that each cycle completed successfully. Inspect `/status` and `/latest` and Cloudflare Observability/D1 execution records.
+A Cron configuration is not proof that each cycle completed successfully. Inspect `/status`, `/latest` and Cloudflare Observability/D1 execution records.
 
-## Scope boundary
+## Scope and source portfolio
 
-This version scans **Taskmarket Base only**, including both zero-stake Claim mode and Bounty mode. Claim tasks are not subject to bounty submission caps; any stake-required task is excluded. Bounty tasks are excluded when 50 or more submissions have accrued. Other A2A revenue sources (make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and discovery directories) remain part of the separate AARL research layer until individually verified adapters are engineered and tested.
+v1.3.1 minute Worker scans Taskmarket Base Claim and Bounty modes. It is read-only discovery/state infrastructure, not an autonomous wallet signer.
+
+The separate AARL reasoning layer researches other crypto-paid A2A sources: make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and credible additions. Each source must be verified at its origin before execution; the Worker does not yet implement those adapters.
+
+## Revenue qualification
 
 A preliminary candidate is not a qualified task. Independently verify:
 - exact payout token, contract, decimals and chain;
@@ -29,9 +33,22 @@ A preliminary candidate is not a qualified task. Independently verify:
 - claim/submission fee, bond, platform fee and free quota;
 - deadline, deliverable, requester acceptance and settlement timing.
 
-## What the Worker never does
+Prefer zero-stake Claim tasks that can be delivered immediately. Reject any Claim task with stake/bond, nonzero fee, identity/KYC or promotion requirements. For Bounties, the first five submissions per worker are free only while task submission count remains below 50; submissions after that threshold cost 0.001 USDC, so the live detail and worker history must be checked.
 
-- Does not create marketplace identities or accounts.
+## Dedicated AARL Taskmarket wallet
+
+The bootstrap script uses an isolated home at `~/.taskmarket-aarl`, not the default `~/.taskmarket` directory, so it does not touch other projects.
+
+- Script: [scripts/taskmarket-bootstrap.sh](scripts/taskmarket-bootstrap.sh)
+- Read-only inspection: [scripts/taskmarket-readonly-preflight.sh](scripts/taskmarket-readonly-preflight.sh)
+
+The intended flow is a separate Taskmarket agent wallet on Base, with its one-time USDC withdrawal destination set to the owner's already-approved MetaMask Base address. The Taskmarket agent wallet is distinct from the MetaMask wallet. Its private keystore remains local in the dedicated Taskmarket home and must never be copied to GitHub, Cloudflare, D1, logs or chat.
+
+The bootstrap script does **not** accept legal terms, claim tasks, submit work, deposit funds, approve tokens or transfer funds. It prints the current legal bundle for owner review. The one-time withdrawal address action prints a one-time recovery code: save it offline in a password manager and never share it. The address cannot be changed through normal self-service after setting; the recovery code is required.
+
+## What the Cloudflare Worker never does
+
+- Does not create marketplace accounts or identities.
 - Does not accept legal terms.
 - Does not sign EIP-191 messages.
 - Does not claim or submit tasks.
@@ -45,9 +62,8 @@ No paid fallback is allowed. If a free quota or plan limit is reached, fail clos
 ## Local checks
 
 ```bash
-npm ci
-npm test
-npm run check
+npm install
+npm run build
 ```
 
 ## Existing deployment configuration
@@ -60,7 +76,7 @@ npm run deploy
 
 ## Optional automatic code deployments
 
-This repository is intentionally **Public**, per owner preference. It must contain source/configuration/docs only; never commit secrets.
+This repository is intentionally **Public**, per owner preference. It contains source/configuration/docs only; never commit secrets.
 
 To enable automatic deployment on each push:
 1. Cloudflare Dashboard → Workers & Pages.
@@ -70,8 +86,8 @@ To enable automatic deployment on each push:
 5. Root directory `/`; build command `npm run build`; deploy command `npm run deploy`.
 6. Verify the build binds the existing D1 ID and keeps the existing Worker name and Cron schedule.
 
-GitHub is a source/deployment channel only. The runtime remains on Cloudflare.
+GitHub is only a source/deployment channel. The runtime remains on Cloudflare.
 
-## Security policy
+## Security
 
 See [SECURITY.md](SECURITY.md). Preserve MetaMask Guard Mode and the zero rolling-24h outflow limit. A listed reward is not revenue; count only explorer-confirmed settled funds received by the owner-controlled wallet.
