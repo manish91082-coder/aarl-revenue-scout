@@ -165,7 +165,7 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
         else if (rawFee > 0) nonzeroFee = true;
       } else if (typeof rawFee === "string") {
         const normalizedFee = rawFee.trim();
-        if (!/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(normalizedFee)) {
+        if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalizedFee)) {
           feeUnknown = true;
         } else {
           const parsedFee = Number(normalizedFee);
