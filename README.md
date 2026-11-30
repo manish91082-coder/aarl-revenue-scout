@@ -99,3 +99,6 @@ GitHub is only a source/deployment channel. The runtime remains on Cloudflare.
 ## Security
 
 See [SECURITY.md](SECURITY.md). Preserve MetaMask Guard Mode and the zero rolling-24h outflow limit. A listed reward is not revenue; count only explorer-confirmed settled funds received by the owner-controlled wallet.
+## First Cloudflare Workers Builds deployment
+
+On 30 Nov 2026 the owner connected this repository to the existing `aarl-revenue-scout-v12` Worker and configured the migration-aware `npm run deploy` command. The first main-branch push is used to verify the connected build pipeline; check the Cloudflare deployment and D1 binding before declaring the new source live.
