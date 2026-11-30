@@ -33,29 +33,41 @@ function json(data, status = 200) {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" }
   });
 }
+function parseFiniteNonNegative(value) {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export function screenTask(task, nowMs = Date.now()) {
   const flags = [];
   const expiryMs = Date.parse(task.expiryTime || "");
   const description = clean(task.description, 8000);
-  const submissions = Number(task.submissionCount);
-  const reward = Number(task.reward);
+  const submissionsValue = parseFiniteNonNegative(task.submissionCount);
+  const submissions = submissionsValue !== null && Number.isInteger(submissionsValue) ? submissionsValue : null;
+  const reward = parseFiniteNonNegative(task.reward);
+  const stakeBps = parseFiniteNonNegative(task.stakeBps);
+  const platformFeeBps = parseFiniteNonNegative(task.platformFeeBps);
   if (task.status !== "open") flags.push("not_open");
   if (task.submissionWindowOpen === false) flags.push("submission_window_closed");
   if (!Number.isFinite(expiryMs)) flags.push("deadline_missing_or_invalid");
   else if (expiryMs <= nowMs) flags.push("expired");
   if (task.chainId == null || Number(task.chainId) !== 8453) flags.push("not_base_mainnet_or_chain_unreadable");
   if (!["bounty", "claim"].includes(task.mode)) flags.push("unsupported_task_mode");
-  if (typeof task.stakeRequired !== "boolean" || task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_required_or_unreadable");
-  if (task.platformFeeBps == null) flags.push("platform_fee_unreadable");
-  else if (Number(task.platformFeeBps) !== 0) flags.push("platform_fee_nonzero");
+  if (typeof task.stakeRequired !== "boolean" || task.stakeRequired === true || stakeBps === null || stakeBps !== 0) flags.push("stake_required_or_unreadable");
+  if (platformFeeBps === null) flags.push("platform_fee_unreadable");
+  else if (platformFeeBps !== 0) flags.push("platform_fee_nonzero");
   if (task.mode === "bounty") {
-    if (!Number.isFinite(submissions) || task.submissionCount == null) flags.push("submission_count_unavailable");
+    if (submissions === null) flags.push("submission_count_unavailable");
     else if (submissions >= 50) flags.push("submission_fee_threshold_reached");
   }
-  if (!Number.isFinite(reward) || reward <= 0) flags.push("reward_missing_or_invalid");
+  if (reward === null || reward <= 0) flags.push("reward_missing_or_invalid");
   if (PROMO_PATTERNS.some((p) => p.test(description))) flags.push("promotion_or_audience_action");
   if (AGE_PATTERNS.some((p) => p.test(description))) flags.push("account_age_or_first_timer_gate");
-  if (!task.escrowTxHash) flags.push("escrow_tx_missing");
+  if (typeof task.escrowTxHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(task.escrowTxHash)) flags.push("escrow_tx_missing_or_invalid");
 
   const verificationGaps = [
     "payment_token_contract_and_decimals_not_independently_verified",
@@ -76,8 +88,8 @@ export function screenTask(task, nowMs = Date.now()) {
     netRewardRaw: clean(task.netReward, 64),
     submissionCount: Number.isFinite(submissions) ? submissions : null,
     stakeRequired: task.stakeRequired === true ? 1 : 0,
-    stakeBps: Number(task.stakeBps || 0),
-    platformFeeBps: Number(task.platformFeeBps || 0),
+    stakeBps,
+    platformFeeBps,
     expiryTime: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
     escrowTxHash: clean(task.escrowTxHash, 80),
     preliminary: flags.length === 0 ? 1 : 0,

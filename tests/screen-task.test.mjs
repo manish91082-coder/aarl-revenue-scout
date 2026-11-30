@@ -77,6 +77,32 @@ test("list response defers identity requirement checks to detail review", () => 
   assert.ok(result.verificationGaps.includes("full_task_detail_legal_terms_and_identity_requirements_not_reviewed"));
 });
 
+test("blank, null and malformed stake or fee fields fail closed", () => {
+  for (const overrides of [
+    { stakeBps: "" }, { stakeBps: "   " }, { stakeBps: null },
+    { stakeBps: "NaN" }, { platformFeeBps: "" },
+    { platformFeeBps: "   " }, { platformFeeBps: null },
+    { platformFeeBps: false }
+  ]) {
+    const result = screenTask(validTask(overrides));
+    assert.equal(result.preliminary, 0);
+    assert.ok(result.flags.includes("stake_required_or_unreadable") || result.flags.includes("platform_fee_unreadable"));
+  }
+});
+
+test("malformed submission count and escrow hashes fail closed", () => {
+  for (const overrides of [
+    { submissionCount: "   " },
+    { submissionCount: 1.5 },
+    { escrowTxHash: "not-a-transaction-hash" },
+    { escrowTxHash: "0x1234" }
+  ]) {
+    const result = screenTask(validTask(overrides));
+    assert.equal(result.preliminary, 0);
+    assert.ok(result.flags.includes("submission_count_unavailable") || result.flags.includes("escrow_tx_missing_or_invalid"));
+  }
+});
+
 test("high submission count is excluded", () => {
   const result = screenTask(validTask({ submissionCount: 50 }));
   assert.equal(result.preliminary, 0);
