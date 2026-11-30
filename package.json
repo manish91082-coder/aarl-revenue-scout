@@ -12,5 +12,9 @@
   },
   "devDependencies": {
     "wrangler": "4.169.1"
+  },
+  "dependencies": {
+    "canonicalize": "5.1.0",
+    "lossless-json": "4.3.4"
   }
 }
