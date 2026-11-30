@@ -143,8 +143,50 @@ async function frantic() {
   return {file,tools:tools.length,calls:calls.length};
 }
 
+
+async function jobbi() {
+  // Jobbi refreshes hourly; poll this feed at most once per hour.
+  const url = "https://jobbi.org/gigs.json?lane=agent&currency=USDC&limit=1000";
+  const payload = await getJson(url);
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  const records = items.map(item => {
+    const meta = item._jobbi || {};
+    const reward = meta.reward || {};
+    const text = [item.title, item.content_text, ...(Array.isArray(item.tags) ? item.tags : [])].join("\n");
+    const flags = [];
+    if (String(reward.currency || "").toUpperCase() !== "USDC") flags.push("not_usdc_or_currency_unreadable");
+    if (String(meta.lane || "") !== "agent") flags.push("not_agent_lane");
+    if (String(meta.payment_state || "").toLowerCase() !== "escrowed") flags.push("escrow_not_confirmed_by_index");
+    if (meta.claims_open === false) flags.push("claims_not_open");
+    if (promo.test(text)) flags.push("promotion_or_publication_required");
+    if (identity.test(text)) flags.push("identity_or_account_gate");
+    if (cost.test(text)) flags.push("cost_or_fee_language");
+    const source = meta.source || {};
+    return {
+      source:"Jobbi index", id:item.id, title:item.title, summary:item.content_text,
+      originalUrl:item.url, publishedAt:item.date_published, tags:item.tags || [],
+      lane:meta.lane || null, reward:reward.amount ?? null, currency:reward.currency || null,
+      paymentRail:reward.rail || null, paymentState:meta.payment_state || null,
+      acceptance:meta.acceptance || null, acceptanceType:meta.acceptance_type || null,
+      payoutGrade:meta.payout_grade || null, expires:meta.expires || null,
+      claimsOpen:meta.claims_open ?? null, board:source,
+      flags, verificationGaps:[
+        "index_is_not_payout_authority_open_original_listing",
+        "task_specific_eligibility_identity_and_claim_bond_not_verified",
+        "escrow_transaction_and_payout_destination_not_explorer_verified",
+        "settlement_timing_and_acceptance_not_verified"
+      ]
+    };
+  });
+  const report={source:"Jobbi JSON Feed",fetchedAt:iso,endpoint:url,returned:records.length,records};
+  const file=outDir + "/jobbi-usdc-agent-gigs.json";
+  await fs.writeFile(file,JSON.stringify(report,null,2));
+  await addSummary("Jobbi USDC agent gigs",["Fetched " + records.length + " USDC agent-lane index records","Jobbi is an index only; each original board must be verified before action.","Report: " + file]);
+  return {file,returned:records.length};
+}
+
 try {
-  const result = mode === "frantic" ? await frantic() : await taskmarket();
+  const result = mode === "frantic" ? await frantic() : mode === "jobbi" ? await jobbi() : await taskmarket();
   console.log(JSON.stringify({ok:true,mode,...result}));
 } catch (e) {
   console.error(e);
