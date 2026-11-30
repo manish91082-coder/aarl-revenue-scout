@@ -129,8 +129,8 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
   const title = clean(item.title || item.name || item.slug || "Untitled listing", 180);
   const description = clean([
     item.description, item.brief, item.summary, item.requirements, item.deliverables
-  ].filter((x) => typeof x === "string").join("\\n"), 8000);
-  const combined = (title + "\\n" + description).toLowerCase();
+  ].filter((x) => typeof x === "string").join("\n"), 8000);
+  const combined = (title + "\n" + description).toLowerCase();
   const agentAccess = String(item.agentAccess || "").toUpperCase();
   const status = String(item.status || item.state || "").toUpperCase();
   const rewardObject = item.reward || item.compensation || item.prize || {};
@@ -150,6 +150,8 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
   else if (deadlineMs <= nowMs) flags.push("expired");
   if (currency !== "USDC") flags.push(currency ? "payout_not_usdc" : "payout_currency_unreadable");
   if (!Number.isFinite(amount) || amount <= 0) flags.push("fixed_reward_amount_unreadable");
+  const explicitFee = Number(item.platformFeeBps ?? item.platformFee ?? item.entryFee ?? item.submissionFee ?? 0);
+  if (Number.isFinite(explicitFee) && explicitFee > 0) flags.push("nonzero_platform_or_entry_fee");
   const compensationType = String(item.compensationType || rewardObject.type || "").toLowerCase();
   if (["range", "variable", "revenue_share", "revshare", "equity"].some((x) => compensationType.includes(x))) {
     flags.push("variable_or_non_fixed_compensation");
@@ -180,6 +182,7 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
       "payout_token_contract_and_network_not_independently_verified",
       "requester_funding_and_settlement_process_not_independently_verified",
       "human_operator_must_complete_profile_and_claim_payout_after_award",
+      "platform_fee_and_all_task_specific_costs_not_independently_verified",
       "review_and_payout_timing_not_verified"
     ]
   };
