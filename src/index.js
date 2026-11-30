@@ -151,13 +151,33 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
   else if (deadlineMs <= nowMs) flags.push("expired");
   if (currency !== "USDC") flags.push(currency ? "payout_not_usdc" : "payout_currency_unreadable");
   if (!Number.isFinite(amount) || amount <= 0) flags.push("fixed_reward_amount_unreadable");
-  const feeRaw = item.platformFeeBps ?? item.platformFee ?? item.entryFee ?? item.submissionFee;
-  if (feeRaw == null || feeRaw === "") {
+  const feeFields = ["platformFeeBps", "platformFee", "entryFee", "submissionFee"];
+  const suppliedFeeFields = feeFields.filter((key) => Object.hasOwn(item, key));
+  if (suppliedFeeFields.length === 0) {
     flags.push("fee_or_cost_unknown");
   } else {
-    const explicitFee = Number(feeRaw);
-    if (!Number.isFinite(explicitFee) || explicitFee < 0) flags.push("fee_or_cost_unknown");
-    else if (explicitFee > 0) flags.push("nonzero_platform_or_entry_fee");
+    let feeUnknown = false;
+    let nonzeroFee = false;
+    for (const key of suppliedFeeFields) {
+      const rawFee = item[key];
+      if (typeof rawFee === "number") {
+        if (!Number.isFinite(rawFee) || rawFee < 0) feeUnknown = true;
+        else if (rawFee > 0) nonzeroFee = true;
+      } else if (typeof rawFee === "string") {
+        const normalizedFee = rawFee.trim();
+        if (!/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(normalizedFee)) {
+          feeUnknown = true;
+        } else {
+          const parsedFee = Number(normalizedFee);
+          if (!Number.isFinite(parsedFee)) feeUnknown = true;
+          else if (parsedFee > 0) nonzeroFee = true;
+        }
+      } else {
+        feeUnknown = true;
+      }
+    }
+    if (feeUnknown) flags.push("fee_or_cost_unknown");
+    if (nonzeroFee) flags.push("nonzero_platform_or_entry_fee");
   }
   const compensationType = String(item.compensationType || rewardObject.type || "").toLowerCase();
   if (["range", "variable", "revenue_share", "revshare", "equity"].some((x) => compensationType.includes(x))) {
