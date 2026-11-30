@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>AARL Runtime Diagnostics</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1020; color: #e8edf8; }
+    main { width: min(680px, calc(100% - 40px)); padding: 28px; border: 1px solid #28334c; border-radius: 18px; background: #111a2d; box-sizing: border-box; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { color: #aab7ce; line-height: 1.6; }
+    .status { display: inline-block; padding: 6px 10px; border-radius: 999px; background: #26334b; color: #c6d5f2; font-size: .82rem; }
+    a { color: #8bb8ff; }
+    code { color: #c8d7f3; }
+    footer { margin-top: 24px; font-size: .82rem; color: #8190aa; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="status">DIAGNOSTIC ONLY</span>
+    <h1>AARL Runtime Diagnostics</h1>
+    <p>This endpoint verifies the Netlify static deployment. It does not connect to a wallet, sign messages, claim tasks, submit work, or move funds.</p>
+    <p>Function health: <a href="/.netlify/functions/health">/.netlify/functions/health</a></p>
+    <p>Execution enabled: <strong>false</strong></p>
+    <footer>AARL · zero-upfront-cost-first · fail-closed by design</footer>
+  </main>
+</body>
+</html>
