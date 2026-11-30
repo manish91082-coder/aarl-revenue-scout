@@ -68,8 +68,8 @@ export async function verifyGitHubActionsToken(token, {
       claims.workflow_ref !== EXPECTED_WORKFLOW_REF) {
     throw new Error("oidc_workflow_scope_rejected");
   }
-  if (!/^\\d+$/.test(String(claims.run_id || "")) ||
-      !/^\\d+$/.test(String(claims.run_attempt || "")) ||
+  if (!/^\d+$/.test(String(claims.run_id || "")) ||
+      !/^\d+$/.test(String(claims.run_attempt || "")) ||
       typeof claims.jti !== "string" || claims.jti.length < 8) {
     throw new Error("oidc_run_identity_missing");
   }
