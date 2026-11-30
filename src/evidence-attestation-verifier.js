@@ -93,10 +93,10 @@ function validatePayload(payload, nowMs, maxAgeMs, maxFutureSkewMs) {
   if (!isRecord(payload.verification)) return "verification_invalid";
   const v = payload.verification;
   if (v.escrowStatus !== "VERIFIED") return "escrow_not_verified";
-  if (!requiredString(v.rpcPolicyVersion) || !requiredString(v.rpcProviderId) || !requiredString(v.chainId) || !requiredString(v.blockNumber) || !validHash(v.blockHash)) return "escrow_provenance_invalid";
-  if (!requiredString(v.escrowContract) || !requiredString(v.eventSignature) || !validHash(v.transactionHash)) return "escrow_event_binding_invalid";
+  if (!requiredString(v.rpcPolicyVersion) || !requiredString(v.rpcProviderId) || v.chainId !== "8453" || !/^\\d+$/.test(v.blockNumber || "") || !TX_HASH.test(v.blockHash || "")) return "escrow_provenance_invalid";
+  if (!EVM_ADDRESS.test(v.escrowContract || "") || !requiredString(v.eventSignature) || !TX_HASH.test(v.transactionHash || "")) return "escrow_event_binding_invalid";
   if (!requiredString(v.tokenContract) || !requiredString(v.amountBaseUnits) || !/^\d+$/.test(v.amountBaseUnits)) return "escrow_amount_invalid";
-  if (!requiredString(v.beneficiary, 128) || !requiredString(v.listingBinding, 256)) return "escrow_beneficiary_or_listing_binding_invalid";
+  if (!EVM_ADDRESS.test(v.beneficiary || "") || v.beneficiary.toLowerCase() !== payload.subject.payoutAddress.toLowerCase() || v.listingBinding !== payload.listingId) return "escrow_beneficiary_or_listing_binding_invalid";
   return null;
 }
 
