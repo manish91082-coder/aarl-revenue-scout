@@ -15,16 +15,16 @@ test("ledger migration creates the three required evidence tables", () => {
 
 test("execution attempts enforce unique idempotency keys", () => {
   assert.match(migration, /idempotency_key TEXT NOT NULL UNIQUE/);
-  assert.match(migration, /request_sha256 CHAR\\(64\\) NOT NULL/);
+  assert.match(migration, /request_sha256 CHAR\(64\) NOT NULL/);
 });
 
 test("payment evidence is independently addressable and replay-resistant", () => {
-  assert.match(migration, /UNIQUE \\(chain_id, transaction_hash\\)/);
-  assert.match(migration, /evidence_sha256 CHAR\\(64\\) NOT NULL UNIQUE/);
+  assert.match(migration, /UNIQUE \(chain_id, transaction_hash\)/);
+  assert.match(migration, /evidence_sha256 CHAR\(64\) NOT NULL UNIQUE/);
 });
 
 test("schema contains no wallet secret or credential columns", () => {
-  const sqlOnly = migration.replace(/^\\s*--.*$/gm, "");
+  const sqlOnly = migration.replace(/^\s*--.*$/gm, "");
   const forbidden = /private[_ ]?key|seed[_ ]?phrase|mnemonic|keystore|api[_ ]?token|session[_ ]?cookie/i;
   assert.equal(forbidden.test(sqlOnly), false);
 });
