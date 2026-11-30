@@ -1,0 +1,220 @@
+const TASKS_URL = "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25";
+const VERSION = "aarl-revenue-scout-1.2.0";
+const MAX_TASKS = 25;
+const LEASE_MS = 4 * 60 * 1000;
+const NEXT_CYCLE_DELAY_MS = 60 * 1000;
+
+const PROMO_PATTERNS = [
+  /publish\\s+(?:on|to)\\s+(?:x|twitter|bluesky|medium|dev\\.to|linkedin|reddit)/i,
+  /post\\s+(?:on|to)\\s+(?:x|twitter|bluesky|medium|dev\\.to|linkedin|reddit)/i,
+  /promot(?:e|ional|ion|ing)\\s+(?:the\\s+)?(?:project|brand|token|product|service)/i,
+  /customer\\s+acquisition|grow\\s+(?:our\\s+)?audience|drive\\s+traffic/i,
+  /give\\s+(?:a\\s+)?star\\s+to\\s+(?:the\\s+)?(?:open.source\\s+)?project/i,
+  /follow\\s+(?:our|us|the)\\s+(?:x|twitter|bluesky|github)/i,
+  /share\\s+(?:your|the)\\s+findings\\s+on\\s+(?:x|twitter|bluesky)/i
+];
+const AGE_PATTERNS = [
+  /first.timers?\\s+only/i,
+  /(?:account|agent\\s+id|worker\\s+account).{0,80}(?:at\\s+least|minimum|min\\.?\\s*)\\s*7\\s*days/i,
+  /7.day.old/i,
+  /new\\s+to\\s+the\\s+payout\\s+ledger/i
+];
+
+function clean(value, max = 512) {
+  return String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, max);
+}
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data, null, 2), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" }
+  });
+}
+export function screenTask(task, nowMs = Date.now()) {
+  const flags = [];
+  const expiryMs = Date.parse(task.expiryTime || "");
+  const description = clean(task.description, 8000);
+  const submissions = Number(task.submissionCount);
+  const reward = Number(task.reward);
+  if (task.status !== "open") flags.push("not_open");
+  if (task.submissionWindowOpen === false) flags.push("submission_window_closed");
+  if (!Number.isFinite(expiryMs)) flags.push("deadline_missing_or_invalid");
+  else if (expiryMs <= nowMs) flags.push("expired");
+  if (Number(task.chainId) !== 8453) flags.push("not_base_mainnet");
+  if (task.mode !== "bounty") flags.push("not_bounty_mode");
+  if (task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_or_bond_required");
+  if (Number(task.platformFeeBps || 0) > 0) flags.push("platform_fee_nonzero");
+  if (!Number.isFinite(submissions) || task.submissionCount == null) flags.push("submission_count_unavailable");
+  else if (submissions >= 50) flags.push("submission_fee_threshold_reached");
+  if (!Number.isFinite(reward) || reward <= 0) flags.push("reward_missing_or_invalid");
+  if (!Array.isArray(task.identity)) flags.push("identity_requirements_unreadable");
+  else if (task.identity.length) flags.push("identity_requirement_present");
+  if (!Array.isArray(task.verifiedBy)) flags.push("verification_requirements_unreadable");
+  else if (task.verifiedBy.length) flags.push("verification_requirement_present");
+  if (PROMO_PATTERNS.some((p) => p.test(description))) flags.push("promotion_or_audience_action");
+  if (AGE_PATTERNS.some((p) => p.test(description))) flags.push("account_age_or_first_timer_gate");
+  if (!task.escrowTxHash) flags.push("escrow_tx_missing");
+
+  const verificationGaps = [
+    "payment_token_contract_and_decimals_not_independently_verified",
+    "escrow_transaction_and_expected_event_not_explorer_verified",
+    "full_task_detail_and_legal_terms_not_reviewed",
+    "worker_account_identity_and_delivery_feasibility_not_verified",
+    "worker_specific_submission_fee_and_free_quota_not_verified",
+    "requester_acceptance_and_settlement_timing_not_verified"
+  ];
+  const result = {
+    id: clean(task.id, 128),
+    code: clean(task.referenceCode, 32),
+    title: clean(description.split(/\\r?\\n/).map((x) => x.trim()).find(Boolean) || "Untitled task", 180),
+    chainId: Number(task.chainId || 0),
+    mode: clean(task.mode, 32),
+    status: clean(task.status, 32),
+    rewardRaw: clean(task.reward, 64),
+    netRewardRaw: clean(task.netReward, 64),
+    submissionCount: Number.isFinite(submissions) ? submissions : null,
+    stakeRequired: task.stakeRequired === true ? 1 : 0,
+    stakeBps: Number(task.stakeBps || 0),
+    platformFeeBps: Number(task.platformFeeBps || 0),
+    expiryTime: Number.isFinite(expiryMs) ? new Date(expiryMs).toISOString() : null,
+    escrowTxHash: clean(task.escrowTxHash, 80),
+    preliminary: flags.length === 0 ? 1 : 0,
+    flags,
+    verificationGaps,
+    description,
+    rawMeta: JSON.stringify({
+      identity: Array.isArray(task.identity) ? task.identity : null,
+      verifiedBy: Array.isArray(task.verifiedBy) ? task.verifiedBy : null,
+      tags: Array.isArray(task.tags) ? task.tags : [],
+      capabilities: Array.isArray(task.capabilities) ? task.capabilities : [],
+      taskVisibility: task.taskVisibility || null,
+      submissionVisibility: task.submissionVisibility || null,
+      submissionWindowOpen: task.submissionWindowOpen ?? null,
+      requesterActorType: task.requesterActorType || null,
+      workerActorType: task.workerActorType || null
+    }).slice(0, 12000)
+  };
+  result.fingerprint = JSON.stringify(result);
+  return result;
+}
+async function fetchTaskSnapshot() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(TASKS_URL, {
+      headers: { accept: "application/json", "user-agent": "AARL-Execution-Scout/1.2.0" },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("taskmarket_http_" + response.status);
+    const payload = await response.json();
+    if (!payload || !Array.isArray(payload.tasks)) throw new Error("invalid_taskmarket_payload");
+    return { status: response.status, tasks: payload.tasks.slice(0, MAX_TASKS) };
+  } finally { clearTimeout(timeout); }
+}
+async function acquireLease(db, nowIso, nowMs) {
+  const token = crypto.randomUUID();
+  const until = new Date(nowMs + LEASE_MS).toISOString();
+  const r = await db.prepare("UPDATE loop_state SET status='running', lease_token=?, lease_until=?, last_started_at=?, cycle_count=cycle_count+1 WHERE id=1 AND enabled=1 AND (status!='running' OR lease_until IS NULL OR lease_until < ?) AND (next_run_at IS NULL OR next_run_at <= ?)")
+    .bind(token, until, nowIso, nowIso, nowIso).run();
+  return r.meta?.changes === 1 ? token : null;
+}
+async function saveSnapshot(db, snapshot, scheduledAt, startedAt) {
+  const runId = crypto.randomUUID();
+  const finishedAt = new Date().toISOString();
+  const rows = snapshot.tasks.map((t) => screenTask(t)).filter((t) => /^0x[0-9a-fA-F]{64}$/.test(t.id));
+  const ids = rows.map((t) => t.id);
+  let oldRows = [];
+  if (ids.length) {
+    const marks = ids.map(() => "?").join(",");
+    const prior = await db.prepare("SELECT task_id, stable_fingerprint FROM task_state WHERE task_id IN (" + marks + ")").bind(...ids).all();
+    oldRows = prior.results || [];
+  }
+  const old = new Map(oldRows.map((x) => [x.task_id, x.stable_fingerprint]));
+  const changed = rows.filter((x) => old.get(x.id) !== x.fingerprint);
+  const preliminary = rows.filter((x) => x.preliminary === 1).length;
+  const nextAction = changed.some((x) => x.preliminary) ? "DEEP_REVIEW_NEW_OR_CHANGED_TASKS" : changed.length ? "REVIEW_CHANGED_TASKS_FOR_EXCLUSIONS" : "WAIT_FOR_NEW_OR_CHANGED_TASKS";
+  const statements = [db.prepare("INSERT INTO scan_runs (run_id, scheduled_at, started_at, finished_at, http_status, tasks_seen, changed_count, preliminary_count, error, next_action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)")
+    .bind(runId, clean(scheduledAt, 64), startedAt, finishedAt, snapshot.status, rows.length, changed.length, preliminary, nextAction)];
+  for (const row of rows) {
+    if (old.has(row.id) && old.get(row.id) === row.fingerprint) {
+      statements.push(db.prepare("UPDATE task_state SET last_seen_at=?, last_run_id=? WHERE task_id=?").bind(finishedAt, runId, row.id));
+    } else {
+      statements.push(db.prepare("INSERT INTO task_state (task_id, reference_code, title, chain_id, mode, status, reward_raw, net_reward_raw, submission_count, stake_required, stake_bps, platform_fee_bps, expiry_time, escrow_tx_hash, preliminary, exclusion_flags, verification_gaps, description, raw_meta, stable_fingerprint, first_seen_at, last_seen_at, last_changed_at, last_run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_id) DO UPDATE SET reference_code=excluded.reference_code, title=excluded.title, chain_id=excluded.chain_id, mode=excluded.mode, status=excluded.status, reward_raw=excluded.reward_raw, net_reward_raw=excluded.net_reward_raw, submission_count=excluded.submission_count, stake_required=excluded.stake_required, stake_bps=excluded.stake_bps, platform_fee_bps=excluded.platform_fee_bps, expiry_time=excluded.expiry_time, escrow_tx_hash=excluded.escrow_tx_hash, preliminary=excluded.preliminary, exclusion_flags=excluded.exclusion_flags, verification_gaps=excluded.verification_gaps, description=excluded.description, raw_meta=excluded.raw_meta, stable_fingerprint=excluded.stable_fingerprint, last_seen_at=excluded.last_seen_at, last_changed_at=excluded.last_changed_at, last_run_id=excluded.last_run_id")
+        .bind(row.id, row.code, row.title, row.chainId, row.mode, row.status, row.rewardRaw, row.netRewardRaw, row.submissionCount, row.stakeRequired, row.stakeBps, row.platformFeeBps, row.expiryTime, row.escrowTxHash, row.preliminary, JSON.stringify(row.flags), JSON.stringify(row.verificationGaps), row.description, row.rawMeta, row.fingerprint, startedAt, finishedAt, finishedAt, runId));
+    }
+  }
+  await db.batch(statements);
+  return { runId, startedAt, finishedAt, tasksSeen: rows.length, changedCount: changed.length, preliminaryCount: preliminary, nextAction };
+}
+async function finishCycle(db, token, scan, scheduledAt) {
+  const cycleId = crypto.randomUUID();
+  const nextRunAt = new Date(Date.now() + NEXT_CYCLE_DELAY_MS).toISOString();
+  const result = JSON.stringify({
+    source: TASKS_URL, tasksSeen: scan.tasksSeen, changedCount: scan.changedCount,
+    preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction,
+    important: "Preliminary is not qualified; verify token contract, explorer escrow, terms, eligibility, fees, deliverable and settlement."
+  });
+  await db.batch([
+    db.prepare("UPDATE loop_state SET status='idle', lease_token=NULL, lease_until=NULL, next_run_at=?, last_run_id=?, last_scheduled_at=?, last_finished_at=?, last_http_status=?, tasks_seen=?, changed_count=?, preliminary_count=?, last_error=NULL, next_action=?, version=? WHERE id=1 AND lease_token=?")
+      .bind(nextRunAt, scan.runId, clean(scheduledAt, 64), scan.finishedAt, 200, scan.tasksSeen, scan.changedCount, scan.preliminaryCount, scan.nextAction, VERSION, token),
+    db.prepare("INSERT INTO agent_cycles (cycle_id, scheduled_at, started_at, finished_at, scan_run_id, status, tasks_seen, changed_count, preliminary_count, next_action, result_json) VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?)")
+      .bind(cycleId, clean(scheduledAt, 64), scan.startedAt, scan.finishedAt, scan.runId, scan.tasksSeen, scan.changedCount, scan.preliminaryCount, scan.nextAction, result)
+  ]);
+  return { cycleId, finishedAt: scan.finishedAt, nextRunAt };
+}
+async function failCycle(db, token, error, scheduledAt, startedAt) {
+  const finishedAt = new Date().toISOString();
+  const nextRunAt = new Date(Date.now() + NEXT_CYCLE_DELAY_MS).toISOString();
+  const message = clean(error?.message || "cycle_error", 400);
+  const cycleId = crypto.randomUUID();
+  await db.batch([
+    db.prepare("UPDATE loop_state SET status='idle', lease_token=NULL, lease_until=NULL, next_run_at=?, last_started_at=?, last_finished_at=?, last_error=?, next_action='RETRY_NEXT_MINUTE', version=? WHERE id=1 AND lease_token=?")
+      .bind(nextRunAt, startedAt, finishedAt, message, VERSION, token),
+    db.prepare("INSERT INTO agent_cycles (cycle_id, scheduled_at, started_at, finished_at, status, next_action, result_json) VALUES (?, ?, ?, ?, 'FAILED', 'RETRY_NEXT_MINUTE', ?)")
+      .bind(cycleId, clean(scheduledAt, 64), startedAt, finishedAt, JSON.stringify({ error: message }))
+  ]);
+}
+async function runCycle(env, scheduledAt = new Date().toISOString()) {
+  const startedAt = new Date().toISOString();
+  const token = await acquireLease(env.DB, startedAt, Date.now());
+  if (!token) return { skipped: true, reason: "disabled_previous_cycle_running_or_next_cycle_not_due" };
+  try {
+    const snapshot = await fetchTaskSnapshot();
+    const scan = await saveSnapshot(env.DB, snapshot, scheduledAt, startedAt);
+    return { ...await finishCycle(env.DB, token, scan, scheduledAt), tasksSeen: scan.tasksSeen, changedCount: scan.changedCount, preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction };
+  } catch (error) {
+    await failCycle(env.DB, token, error, scheduledAt, startedAt);
+    return { failed: true, error: clean(error?.message || "cycle_error", 400) };
+  }
+}
+async function readStatus(db) {
+  const state = await db.prepare("SELECT * FROM loop_state WHERE id=1").first();
+  const cycles = await db.prepare("SELECT cycle_id, scheduled_at, started_at, finished_at, status, tasks_seen, changed_count, preliminary_count, next_action FROM agent_cycles ORDER BY finished_at DESC LIMIT 10").all();
+  const tasks = await db.prepare("SELECT task_id, title, status, reward_raw, net_reward_raw, submission_count, expiry_time, preliminary, exclusion_flags, verification_gaps, last_seen_at FROM task_state ORDER BY expiry_time ASC LIMIT 20").all();
+  return {
+    service: "AARL Taskmarket Base Revenue Scout", version: VERSION, source: TASKS_URL,
+    cadence: "1-minute heartbeat; one sequential cycle; next cycle eligible about 60 seconds after completion",
+    state, recentCycles: cycles.results || [], tasks: tasks.results || [],
+    important: "Discovery only; no legal acceptance, identity registration, signature, claim, submission, publication, transaction or transfer."
+  };
+}
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runCycle(env, new Date(controller.scheduledTime).toISOString()));
+  },
+  async fetch(request, env) {
+    if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+    const path = new URL(request.url).pathname;
+    if (path === "/health") return json({ ok: true, service: "AARL Taskmarket Base Revenue Scout", version: VERSION, cron: "* * * * *", source: TASKS_URL });
+    if (path === "/status") return json(await readStatus(env.DB));
+    if (path === "/latest") {
+      const row = await env.DB.prepare("SELECT * FROM agent_cycles ORDER BY finished_at DESC LIMIT 1").first();
+      return json({ latest: row || null });
+    }
+    if (path === "/candidates") {
+      const rows = await env.DB.prepare("SELECT task_id, reference_code, title, chain_id, mode, status, reward_raw, net_reward_raw, submission_count, stake_required, stake_bps, platform_fee_bps, expiry_time, escrow_tx_hash, preliminary, exclusion_flags, verification_gaps, last_seen_at FROM task_state WHERE preliminary=1 AND last_seen_at >= ? ORDER BY expiry_time ASC LIMIT 25")
+        .bind(new Date(Date.now() - 3 * 60 * 1000).toISOString()).all();
+      return json({ candidates: rows.results || [], qualification: "Preliminary only. Independently verify token contract, explorer escrow event, full terms, worker eligibility, fees, deliverable and settlement." });
+    }
+    return json({ error: "not_found", routes: ["/health", "/status", "/latest", "/candidates"] }, 404);
+  }
+};
