@@ -39,8 +39,14 @@ Prefer zero-stake Claim tasks that can be delivered immediately. Reject any Clai
 
 The bootstrap script uses an isolated home at `~/.taskmarket-aarl`, not the default `~/.taskmarket` directory, so it does not touch other projects.
 
-- Script: [scripts/taskmarket-bootstrap.sh](scripts/taskmarket-bootstrap.sh)
+- One-time bootstrap: [scripts/taskmarket-bootstrap.sh](scripts/taskmarket-bootstrap.sh)
 - Read-only inspection: [scripts/taskmarket-readonly-preflight.sh](scripts/taskmarket-readonly-preflight.sh)
+
+Run the bootstrap from Google Cloud Shell with:
+```bash
+curl -fsSLo /tmp/aarl-taskmarket-bootstrap.sh https://raw.githubusercontent.com/manish91082-coder/aarl-revenue-scout/main/scripts/taskmarket-bootstrap.sh && bash /tmp/aarl-taskmarket-bootstrap.sh
+```
+It installs the CLI under the isolated AARL home, creates an AARL-only Taskmarket wallet if absent, confirms Base Mainnet/native USDC, and only sets the approved withdrawal destination if none exists. It asks for an exact typed confirmation before that one-time setting. It stops if a different destination already exists. Save the one-time recovery code offline; do not send it to ChatGPT. The script then reads legal status and Claim/Bounty listings but does not accept any legal bundle or claim/submit work.
 
 The intended flow is a separate Taskmarket agent wallet on Base, with its one-time USDC withdrawal destination set to the owner's already-approved MetaMask Base address. The Taskmarket agent wallet is distinct from the MetaMask wallet. Its private keystore remains local in the dedicated Taskmarket home and must never be copied to GitHub, Cloudflare, D1, logs or chat.
 
@@ -83,7 +89,7 @@ To enable automatic deployment on each push:
 2. Open existing Worker `aarl-revenue-scout-v12`.
 3. Settings → Builds → Connect to GitHub.
 4. Select `manish91082-coder/aarl-revenue-scout`, production branch `main`.
-5. Root directory `/`; build command `npm run build`; deploy command `npm run deploy`.
+5. Root directory `/`; build command `npm run build`; deploy command `npm run deploy` (applies idempotent pending D1 migrations, then deploys the existing Worker).
 6. Verify the build binds the existing D1 ID and keeps the existing Worker name and Cron schedule.
 
 GitHub is only a source/deployment channel. The runtime remains on Cloudflare.
