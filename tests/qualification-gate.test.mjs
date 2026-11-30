@@ -46,7 +46,8 @@ const base = {
 
 test("empty record remains below DISCOVERED and reports missing evidence", () => {
   const result = assessOpportunity({});
-  assert.equal(result.qualifiedState, "DISCOVERED");
+  assert.equal(result.qualifiedState, null);
+  assert.equal(result.nextStage, "DISCOVERED");
   assert.ok(result.blockers.includes("source_missing"));
   assert.equal(result.executionAuthorization, false);
 });
