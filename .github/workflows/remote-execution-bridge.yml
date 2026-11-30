@@ -39,8 +39,6 @@ jobs:
           INPUT_TASK_ID: ${{ inputs.task_id }}
           AARL_SIGNER_URL: ${{ vars.AARL_SIGNER_URL }}
           AARL_SIGNER_AUDIENCE: ${{ vars.AARL_SIGNER_AUDIENCE }}
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
           GITHUB_SHA: ${{ github.sha }}
