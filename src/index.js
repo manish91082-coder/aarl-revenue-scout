@@ -5,23 +5,23 @@ const LEASE_MS = 4 * 60 * 1000;
 const NEXT_CYCLE_DELAY_MS = 60 * 1000;
 
 const PROMO_PATTERNS = [
-  /publish\\s+(?:on|to)\\s+(?:x|twitter|bluesky|medium|dev\\.to|linkedin|reddit)/i,
-  /post\\s+(?:on|to)\\s+(?:x|twitter|bluesky|medium|dev\\.to|linkedin|reddit)/i,
-  /promot(?:e|ional|ion|ing)\\s+(?:the\\s+)?(?:project|brand|token|product|service)/i,
-  /customer\\s+acquisition|grow\\s+(?:our\\s+)?audience|drive\\s+traffic/i,
-  /give\\s+(?:a\\s+)?star\\s+to\\s+(?:the\\s+)?(?:open.source\\s+)?project/i,
-  /follow\\s+(?:our|us|the)\\s+(?:x|twitter|bluesky|github)/i,
-  /share\\s+(?:your|the)\\s+findings\\s+on\\s+(?:x|twitter|bluesky)/i
+  /publish\s+(?:on|to)\s+(?:x|twitter|bluesky|medium|dev\.to|linkedin|reddit)/i,
+  /post\s+(?:on|to)\s+(?:x|twitter|bluesky|medium|dev\.to|linkedin|reddit)/i,
+  /promot(?:e|ional|ion|ing)\s+(?:the\s+)?(?:project|brand|token|product|service)/i,
+  /customer\s+acquisition|grow\s+(?:our\s+)?audience|drive\s+traffic/i,
+  /give\s+(?:a\s+)?star\s+to\s+(?:the\s+)?(?:open.source\s+)?project/i,
+  /follow\s+(?:our|us|the)\s+(?:x|twitter|bluesky|github)/i,
+  /share\s+(?:your|the)\s+findings\s+on\s+(?:x|twitter|bluesky)/i
 ];
 const AGE_PATTERNS = [
-  /first.timers?\\s+only/i,
-  /(?:account|agent\\s+id|worker\\s+account).{0,80}(?:at\\s+least|minimum|min\\.?\\s*)\\s*7\\s*days/i,
+  /first.timers?\s+only/i,
+  /(?:account|agent\s+id|worker\s+account).{0,80}(?:at\s+least|minimum|min\.?\s*)\s*7\s*days/i,
   /7.day.old/i,
-  /new\\s+to\\s+the\\s+payout\\s+ledger/i
+  /new\s+to\s+the\s+payout\s+ledger/i
 ];
 
 function clean(value, max = 512) {
-  return String(value ?? "").replace(/[\\u0000-\\u001f\\u007f]/g, " ").slice(0, max);
+  return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, max);
 }
 function json(data, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
@@ -65,7 +65,7 @@ export function screenTask(task, nowMs = Date.now()) {
   const result = {
     id: clean(task.id, 128),
     code: clean(task.referenceCode, 32),
-    title: clean(description.split(/\\r?\\n/).map((x) => x.trim()).find(Boolean) || "Untitled task", 180),
+    title: clean(description.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || "Untitled task", 180),
     chainId: Number(task.chainId || 0),
     mode: clean(task.mode, 32),
     status: clean(task.status, 32),
