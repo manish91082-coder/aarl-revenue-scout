@@ -4,6 +4,9 @@ import canonicalize from "canonicalize";
 const DOMAIN = "AARL-EVIDENCE-ATTESTATION-V1\n";
 const SHA256_HEX = /^[a-f0-9]{64}$/i;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
+const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 
 function fail(code) {
   return { ok: false, code };
@@ -86,7 +89,7 @@ function validatePayload(payload, nowMs, maxAgeMs, maxFutureSkewMs) {
   if (nowMs - issued > maxAgeMs) return "attestation_stale";
   if (expires <= nowMs || expires <= issued) return "attestation_expired_or_invalid";
   if (expires - issued > maxAgeMs) return "attestation_lifetime_too_long";
-  if (!isRecord(payload.subject) || !requiredString(payload.subject.payoutAddress, 128)) return "subject_invalid";
+  if (!isRecord(payload.subject) || !EVM_ADDRESS.test(payload.subject.payoutAddress || "")) return "subject_invalid";
   if (!isRecord(payload.verification)) return "verification_invalid";
   const v = payload.verification;
   if (v.escrowStatus !== "VERIFIED") return "escrow_not_verified";
