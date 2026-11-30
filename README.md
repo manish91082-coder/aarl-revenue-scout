@@ -11,7 +11,7 @@ Standalone, zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worke
 - D1 database: `aarl-revenue-scout-state`
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
 - Region: APAC
-- Source feed: Taskmarket Base public bounty API
+- Source feeds: Taskmarket Base public zero-stake claim tasks and bounty tasks
 
 The Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
 
@@ -19,7 +19,7 @@ A Cron configuration is not proof that each cycle completed successfully. Inspec
 
 ## Scope boundary
 
-This version scans **Taskmarket Base only**. Other A2A revenue sources (make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and discovery directories) remain part of the separate AARL research layer until individually verified adapters are engineered and tested.
+This version scans **Taskmarket Base only**, including both zero-stake Claim mode and Bounty mode. Claim tasks are not subject to bounty submission caps; any stake-required task is excluded. Bounty tasks are excluded when 50 or more submissions have accrued. Other A2A revenue sources (make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and discovery directories) remain part of the separate AARL research layer until individually verified adapters are engineered and tested.
 
 A preliminary candidate is not a qualified task. Independently verify:
 - exact payout token, contract, decimals and chain;
