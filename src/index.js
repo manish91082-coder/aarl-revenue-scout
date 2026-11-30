@@ -1,5 +1,8 @@
-const TASKS_URL = "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25";
-const VERSION = "aarl-revenue-scout-1.2.0";
+const TASKS_URLS = [
+  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=claim&sort=reward_desc&limit=25",
+  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25"
+];
+const VERSION = "aarl-revenue-scout-1.3.0";
 const MAX_TASKS = 25;
 const LEASE_MS = 4 * 60 * 1000;
 const NEXT_CYCLE_DELAY_MS = 60 * 1000;
@@ -40,11 +43,14 @@ export function screenTask(task, nowMs = Date.now()) {
   if (!Number.isFinite(expiryMs)) flags.push("deadline_missing_or_invalid");
   else if (expiryMs <= nowMs) flags.push("expired");
   if (Number(task.chainId) !== 8453) flags.push("not_base_mainnet");
-  if (task.mode !== "bounty") flags.push("not_bounty_mode");
-  if (task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_or_bond_required");
-  if (Number(task.platformFeeBps || 0) > 0) flags.push("platform_fee_nonzero");
-  if (!Number.isFinite(submissions) || task.submissionCount == null) flags.push("submission_count_unavailable");
-  else if (submissions >= 50) flags.push("submission_fee_threshold_reached");
+  if (!["bounty", "claim"].includes(task.mode)) flags.push("unsupported_task_mode");
+  if (typeof task.stakeRequired !== "boolean" || task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_required_or_unreadable");
+  if (task.platformFeeBps == null) flags.push("platform_fee_unreadable");
+  else if (Number(task.platformFeeBps) !== 0) flags.push("platform_fee_nonzero");
+  if (task.mode === "bounty") {
+    if (!Number.isFinite(submissions) || task.submissionCount == null) flags.push("submission_count_unavailable");
+    else if (submissions >= 50) flags.push("submission_fee_threshold_reached");
+  }
   if (!Number.isFinite(reward) || reward <= 0) flags.push("reward_missing_or_invalid");
   if (!Array.isArray(task.identity)) flags.push("identity_requirements_unreadable");
   else if (task.identity.length) flags.push("identity_requirement_present");
@@ -100,14 +106,19 @@ async function fetchTaskSnapshot() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(TASKS_URL, {
-      headers: { accept: "application/json", "user-agent": "AARL-Execution-Scout/1.2.0" },
-      signal: controller.signal
-    });
-    if (!response.ok) throw new Error("taskmarket_http_" + response.status);
-    const payload = await response.json();
-    if (!payload || !Array.isArray(payload.tasks)) throw new Error("invalid_taskmarket_payload");
-    return { status: response.status, tasks: payload.tasks.slice(0, MAX_TASKS) };
+    const responses = await Promise.all(TASKS_URLS.map(async (url) => {
+      const response = await fetch(url, {
+        headers: { accept: "application/json", "user-agent": "AARL-Execution-Scout/1.3.0" },
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("taskmarket_http_" + response.status);
+      const payload = await response.json();
+      if (!payload || !Array.isArray(payload.tasks)) throw new Error("invalid_taskmarket_payload");
+      return { url, tasks: payload.tasks.slice(0, MAX_TASKS) };
+    }));
+    const seen = new Map();
+    for (const group of responses) for (const task of group.tasks) seen.set(task.id, task);
+    return { status: 200, sources: TASKS_URLS, tasks: [...seen.values()] };
   } finally { clearTimeout(timeout); }
 }
 async function acquireLease(db, nowIso, nowMs) {
@@ -149,7 +160,7 @@ async function finishCycle(db, token, scan, scheduledAt) {
   const cycleId = crypto.randomUUID();
   const nextRunAt = new Date(Date.now() + NEXT_CYCLE_DELAY_MS).toISOString();
   const result = JSON.stringify({
-    source: TASKS_URL, tasksSeen: scan.tasksSeen, changedCount: scan.changedCount,
+    sources: TASKS_URLS, tasksSeen: scan.tasksSeen, changedCount: scan.changedCount,
     preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction,
     important: "Preliminary is not qualified; verify token contract, explorer escrow, terms, eligibility, fees, deliverable and settlement."
   });
@@ -191,7 +202,7 @@ async function readStatus(db) {
   const cycles = await db.prepare("SELECT cycle_id, scheduled_at, started_at, finished_at, status, tasks_seen, changed_count, preliminary_count, next_action FROM agent_cycles ORDER BY finished_at DESC LIMIT 10").all();
   const tasks = await db.prepare("SELECT task_id, title, status, reward_raw, net_reward_raw, submission_count, expiry_time, preliminary, exclusion_flags, verification_gaps, last_seen_at FROM task_state ORDER BY expiry_time ASC LIMIT 20").all();
   return {
-    service: "AARL Taskmarket Base Revenue Scout", version: VERSION, source: TASKS_URL,
+    service: "AARL Taskmarket Base Revenue Scout", version: VERSION, sources: TASKS_URLS,
     cadence: "1-minute heartbeat; one sequential cycle; next cycle eligible about 60 seconds after completion",
     state, recentCycles: cycles.results || [], tasks: tasks.results || [],
     important: "Discovery only; no legal acceptance, identity registration, signature, claim, submission, publication, transaction or transfer."
@@ -204,7 +215,7 @@ export default {
   async fetch(request, env) {
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
-    if (path === "/health") return json({ ok: true, service: "AARL Taskmarket Base Revenue Scout", version: VERSION, cron: "* * * * *", source: TASKS_URL });
+    if (path === "/health") return json({ ok: true, service: "AARL Taskmarket Base Revenue Scout", version: VERSION, cron: "* * * * *", sources: TASKS_URLS });
     if (path === "/status") return json(await readStatus(env.DB));
     if (path === "/latest") {
       const row = await env.DB.prepare("SELECT * FROM agent_cycles ORDER BY finished_at DESC LIMIT 1").first();
