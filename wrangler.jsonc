@@ -5,13 +5,16 @@
   "compatibility_date": "2026-11-30",
   "workers_dev": true,
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": [
+      "* * * * *"
+    ]
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "aarl-revenue-scout-state",
-      "database_id": "a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f"
+      "database_id": "a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f",
+      "migrations_dir": "migrations"
     }
   ]
 }
