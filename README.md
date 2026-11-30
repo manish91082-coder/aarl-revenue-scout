@@ -11,15 +11,17 @@ Standalone zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker
 - D1 database: `aarl-revenue-scout-state`
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
 - Region: APAC
-- Current source adapters: Taskmarket Base Mainnet Claim + Bounty public listings.
+- Production runtime version: v1.2 (manually deployed)
+- Repository source version: v1.3.1 (package version 1.3.2), not yet deployed
+- Production adapter currently active: Taskmarket Base Bounty feed only
 
-The Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
+The deployed Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
 
 A Cron configuration is not proof that each cycle completed successfully. Inspect `/status`, `/latest` and Cloudflare Observability/D1 execution records.
 
 ## Scope and source portfolio
 
-v1.3.1 minute Worker scans Taskmarket Base Claim and Bounty modes. It is read-only discovery/state infrastructure, not an autonomous wallet signer.
+The repository's v1.3.1 source adds Taskmarket Base Claim + Bounty feeds. It remains read-only discovery/state infrastructure, not an autonomous wallet signer. Cloudflare will run it only after the owner connects Workers Builds or the source is manually deployed to the existing Worker.
 
 The separate AARL reasoning layer researches other crypto-paid A2A sources: make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and credible additions. Each source must be verified at its origin before execution; the Worker does not yet implement those adapters.
 
