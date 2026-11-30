@@ -5,6 +5,9 @@
  * The remote signer must enforce all Taskmarket and zero-cost policy checks.
  */
 
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+
 export function validateInputs(env) {
   const operation = String(env.INPUT_OPERATION || "");
   if (!["inspect", "claim", "submit"].includes(operation)) {
@@ -96,7 +99,7 @@ async function main(env = process.env, fetchImpl = fetch) {
   process.stdout.write(JSON.stringify(receipt, null, 2) + "\n");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main().catch((error) => {
     // Deliberately log only a stable error code, never tokens or response bodies.
     process.stderr.write(`AARL_BRIDGE_BLOCKED: ${String(error?.message || "unknown_error").slice(0, 120)}\n`);
