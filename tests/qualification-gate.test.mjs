@@ -78,6 +78,11 @@ test("unknown costs, fees, stake and gas fail closed", () => {
   assert.ok(result.stages[2].blockers.includes("owner_gas_outlay_nonzero_or_unknown"));
 });
 
+test("valid decimal zero strings pass the zero-cost parser", () => {
+  const result = assessOpportunity({ ...base, totalFees: "0", stakeRequiredAmount: "0.00", ownerGasOutlay: ".0" });
+  assert.equal(result.qualifiedState, "EXECUTION_READY");
+});
+
 test("blank, whitespace and null cost values cannot masquerade as zero", () => {
   for (const value of ["", "   ", null]) {
     const result = assessOpportunity({ ...base, totalFees: value });
