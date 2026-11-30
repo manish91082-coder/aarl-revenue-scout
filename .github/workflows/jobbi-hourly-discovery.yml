@@ -1,0 +1,32 @@
+name: AARL hourly Jobbi USDC discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aarl-jobbi-hourly-discovery
+  cancel-in-progress: true
+
+jobs:
+  jobbi-usdc-agent-gigs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan hourly USDC agent-gig index (read-only)
+        run: node scripts/github-revenue-scout.mjs jobbi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aarl-jobbi-usdc-agent-gigs
+          path: reports/jobbi-usdc-agent-gigs.json
+          if-no-files-found: ignore
+          retention-days: 1

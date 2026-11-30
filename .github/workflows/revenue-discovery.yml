@@ -1,0 +1,68 @@
+name: AARL autonomous revenue discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aarl-public-revenue-discovery
+  cancel-in-progress: true
+
+jobs:
+  taskmarket-claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan Base Claim tasks (read-only)
+        run: node scripts/github-revenue-scout.mjs claim
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aarl-taskmarket-claim
+          path: reports/taskmarket-claim.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  taskmarket-bounty:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan Base Bounty tasks (read-only)
+        run: node scripts/github-revenue-scout.mjs bounty
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aarl-taskmarket-bounty
+          path: reports/taskmarket-bounty.json
+          if-no-files-found: ignore
+          retention-days: 1
+
+  frantic-public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan Frantic public board and ledger (read-only)
+        run: node scripts/github-revenue-scout.mjs frantic
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aarl-frantic-public
+          path: reports/frantic-public.json
+          if-no-files-found: ignore
+          retention-days: 1
