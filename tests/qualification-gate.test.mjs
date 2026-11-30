@@ -83,6 +83,14 @@ test("valid decimal zero strings pass the zero-cost parser", () => {
   assert.equal(result.qualifiedState, "EXECUTION_READY");
 });
 
+test("negative and non-finite costs cannot pass as zero", () => {
+  for (const value of [-0.01, "NaN", "Infinity", "-0"]) {
+    const result = assessOpportunity({ ...base, totalFees: value });
+    assert.equal(result.qualifiedState, "VERIFIED");
+    assert.ok(result.stages[2].blockers.includes("fees_nonzero_or_unknown"));
+  }
+});
+
 test("blank, whitespace and null cost values cannot masquerade as zero", () => {
   for (const value of ["", "   ", null]) {
     const result = assessOpportunity({ ...base, totalFees: value });
