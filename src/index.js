@@ -1,6 +1,6 @@
 const TASKS_URLS = [
-  "https://api.taskmarket.dev/api/tasks?status=open&mode=claim&sort=reward_desc&limit=25",
-  "https://api.taskmarket.dev/api/tasks?status=open&mode=bounty&sort=reward_desc&limit=25"
+  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=claim&sort=reward_desc&limit=25",
+  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25"
 ];
 const VERSION = "aarl-revenue-scout-1.3.1";
 const MAX_TASKS = 25;
@@ -42,7 +42,7 @@ export function screenTask(task, nowMs = Date.now()) {
   if (task.submissionWindowOpen === false) flags.push("submission_window_closed");
   if (!Number.isFinite(expiryMs)) flags.push("deadline_missing_or_invalid");
   else if (expiryMs <= nowMs) flags.push("expired");
-  // Production Taskmarket API is pinned to Base Mainnet (chain 8453) by its network reference.
+  if (task.chainId == null || Number(task.chainId) !== 8453) flags.push("not_base_mainnet_or_chain_unreadable");
   if (!["bounty", "claim"].includes(task.mode)) flags.push("unsupported_task_mode");
   if (typeof task.stakeRequired !== "boolean" || task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_required_or_unreadable");
   if (task.platformFeeBps == null) flags.push("platform_fee_unreadable");
