@@ -11,7 +11,6 @@ function validTask(overrides = {}) {
     description: "Prepare a short independent technical analysis with reproducible evidence.",
     reward: "5000000",
     netReward: "5000000",
-    chainId: 8453,
     status: "open",
     expiryTime: future,
     mode: "bounty",
@@ -71,10 +70,10 @@ test("expired tasks are excluded", () => {
   assert.ok(result.flags.includes("expired"));
 });
 
-test("unknown identity requirements fail closed", () => {
-  const result = screenTask(validTask({ identity: undefined }));
-  assert.equal(result.preliminary, 0);
-  assert.ok(result.flags.includes("identity_requirements_unreadable"));
+test("list response defers identity requirement checks to detail review", () => {
+  const result = screenTask(validTask());
+  assert.equal(result.preliminary, 1);
+  assert.ok(result.verificationGaps.includes("full_task_detail_legal_terms_and_identity_requirements_not_reviewed"));
 });
 
 test("high submission count is excluded", () => {
