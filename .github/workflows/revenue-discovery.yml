@@ -2,6 +2,10 @@ name: AARL autonomous revenue discovery
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'dispatch/revenue-discovery.trigger'
   schedule:
     - cron: "*/5 * * * *"
 
