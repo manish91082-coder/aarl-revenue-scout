@@ -12,7 +12,16 @@ export const BASE_USDC = Object.freeze({
 });
 
 const present = (value) => typeof value === "string" && value.trim().length > 0;
-const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
+const positive = (value) => {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0;
+  if (typeof value !== "string" || !/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(value.trim())) return false;
+  return Number.isFinite(Number(value)) && Number(value) > 0;
+};
+const validTimezone = (value) => {
+  if (!present(value)) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0); return true; }
+  catch { return false; }
+};
 const zero = (value) => {
   if (typeof value === "number") return Number.isFinite(value) && value === 0;
   if (typeof value !== "string") return false;
@@ -36,7 +45,10 @@ export function assessOpportunity(input = {}, nowMs = Date.now()) {
   const discovered = [];
   if (!present(x.source)) discovered.push("source_missing");
   if (!present(x.listingId)) discovered.push("listing_id_missing");
-  if (!Number.isFinite(Date.parse(x.observedAt))) discovered.push("observation_time_missing_or_invalid");
+  const observedAt = Date.parse(x.observedAt || "");
+  if (!Number.isFinite(observedAt)) discovered.push("observation_time_missing_or_invalid");
+  else if (observedAt > nowMs + 60_000) discovered.push("observation_time_in_future");
+  else if (nowMs - observedAt > 10 * 60 * 1000) discovered.push("evidence_observation_stale");
   if (!url(x.evidenceUrl)) discovered.push("evidence_url_missing_or_invalid");
   if (!present(x.evidenceSha256) || !/^[a-f0-9]{64}$/i.test(x.evidenceSha256)) discovered.push("evidence_hash_missing_or_invalid");
   stages.push({ state: "DISCOVERED", blockers: discovered });
@@ -51,15 +63,15 @@ export function assessOpportunity(input = {}, nowMs = Date.now()) {
   if (!present(x.scope)) verified.push("scope_ambiguous");
   if (!Array.isArray(x.deliverables) || x.deliverables.length === 0 || x.deliverables.some(v => !present(v))) verified.push("deliverables_missing_or_ambiguous");
   if (!present(x.eligibilityEvidenceRef)) verified.push("eligibility_evidence_missing");
-  if (!present(x.deadlineTimezone)) verified.push("deadline_timezone_missing");
+  if (!validTimezone(x.deadlineTimezone)) verified.push("deadline_timezone_missing_or_invalid");
   stages.push({ state: "VERIFIED", blockers: verified });
 
   const economics = [];
   if (!positive(x.rewardAmount)) economics.push("reward_missing_or_invalid");
   if (x.rewardCurrency !== "USDC") economics.push("payout_not_usdc");
-  if (Number(x.chainId) !== BASE_USDC.chainId) economics.push("network_not_base_mainnet");
+  if (!Number.isSafeInteger(x.chainId) || x.chainId !== BASE_USDC.chainId) economics.push("network_not_base_mainnet");
   if (String(x.tokenContract || "").toLowerCase() !== BASE_USDC.tokenContract.toLowerCase()) economics.push("token_contract_not_base_usdc");
-  if (Number(x.tokenDecimals) !== BASE_USDC.decimals) economics.push("token_decimals_not_six");
+  if (!Number.isSafeInteger(x.tokenDecimals) || x.tokenDecimals !== BASE_USDC.decimals) economics.push("token_decimals_not_six");
   if (x.allCostsKnown !== true) economics.push("all_costs_not_known");
   if (!zero(x.totalFees)) economics.push("fees_nonzero_or_unknown");
   if (!zero(x.stakeRequiredAmount)) economics.push("stake_nonzero_or_unknown");
