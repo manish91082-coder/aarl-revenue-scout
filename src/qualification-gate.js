@@ -14,7 +14,7 @@ export const BASE_USDC = Object.freeze({
 const present = (value) => typeof value === "string" && value.trim().length > 0;
 const positive = (value) => {
   if (typeof value === "number") return Number.isFinite(value) && value > 0;
-  if (typeof value !== "string" || !/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(value.trim())) return false;
+  if (typeof value !== "string" || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) return false;
   return Number.isFinite(Number(value)) && Number(value) > 0;
 };
 const validTimezone = (value) => {
