@@ -151,8 +151,14 @@ export function screenSuperteamListing(item, nowMs = Date.now()) {
   else if (deadlineMs <= nowMs) flags.push("expired");
   if (currency !== "USDC") flags.push(currency ? "payout_not_usdc" : "payout_currency_unreadable");
   if (!Number.isFinite(amount) || amount <= 0) flags.push("fixed_reward_amount_unreadable");
-  const explicitFee = Number(item.platformFeeBps ?? item.platformFee ?? item.entryFee ?? item.submissionFee ?? 0);
-  if (Number.isFinite(explicitFee) && explicitFee > 0) flags.push("nonzero_platform_or_entry_fee");
+  const feeRaw = item.platformFeeBps ?? item.platformFee ?? item.entryFee ?? item.submissionFee;
+  if (feeRaw == null || feeRaw === "") {
+    flags.push("fee_or_cost_unknown");
+  } else {
+    const explicitFee = Number(feeRaw);
+    if (!Number.isFinite(explicitFee) || explicitFee < 0) flags.push("fee_or_cost_unknown");
+    else if (explicitFee > 0) flags.push("nonzero_platform_or_entry_fee");
+  }
   const compensationType = String(item.compensationType || rewardObject.type || "").toLowerCase();
   if (["range", "variable", "revenue_share", "revshare", "equity"].some((x) => compensationType.includes(x))) {
     flags.push("variable_or_non_fixed_compensation");
