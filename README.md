@@ -12,7 +12,7 @@ Standalone zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
 - Region: APAC
 - Production runtime version: v1.2 (manually deployed)
-- Repository source version: v1.3.1 (package version 1.3.2), not yet deployed
+- Repository source version: v1.4.0 (package version 1.3.2), not yet deployed
 - Production adapter currently active: Taskmarket Base Bounty feed only
 
 The deployed Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
