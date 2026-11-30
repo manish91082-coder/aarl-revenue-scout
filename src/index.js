@@ -2,7 +2,7 @@ const TASKS_URLS = [
   "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=claim&sort=reward_desc&limit=25",
   "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25"
 ];
-const VERSION = "aarl-revenue-scout-1.3.1";
+const VERSION = "aarl-revenue-scout-1.4.0";
 const MAX_TASKS = 25;
 const LEASE_MS = 4 * 60 * 1000;
 const NEXT_CYCLE_DELAY_MS = 60 * 1000;
@@ -14,7 +14,8 @@ const PROMO_PATTERNS = [
   /customer\s+acquisition|grow\s+(?:our\s+)?audience|drive\s+traffic/i,
   /give\s+(?:a\s+)?star\s+to\s+(?:the\s+)?(?:open.source\s+)?project/i,
   /follow\s+(?:our|us|the)\s+(?:x|twitter|bluesky|github)/i,
-  /share\s+(?:your|the)\s+findings\s+on\s+(?:x|twitter|bluesky)/i
+  /share\s+(?:your|the)\s+findings\s+on\s+(?:x|twitter|bluesky)/i,
+  /\b(?:publish|post|share|thread|tweet|promote|promotion)\b[\s\S]{0,120}\b(?:x|twitter|bluesky|medium|dev\.to|linkedin|reddit|instagram|tiktok)\b/i,
 ];
 const AGE_PATTERNS = [
   /first.timers?\s+only/i,
@@ -120,6 +121,139 @@ async function fetchTaskSnapshot() {
     return { status: 200, sources: TASKS_URLS, tasks: [...seen.values()] };
   } finally { clearTimeout(timeout); }
 }
+
+const SUPERTEAM_LISTINGS_URL = "https://superteam.fun/api/agents/listings/live";
+const SUPERTEAM_SCAN_INTERVAL_MS = 5 * 60 * 1000;
+
+export function screenSuperteamListing(item, nowMs = Date.now()) {
+  const flags = [];
+  const title = clean(item.title || item.name || item.slug || "Untitled listing", 180);
+  const description = clean([
+    item.description, item.brief, item.summary, item.requirements, item.deliverables
+  ].filter((x) => typeof x === "string").join("\n"), 8000);
+  const combined = (title + "\n" + description).toLowerCase();
+  const agentAccess = String(item.agentAccess || "").toUpperCase();
+  const status = String(item.status || item.state || "").toUpperCase();
+  const rewardObject = item.reward || item.compensation || item.prize || {};
+  const currency = String(
+    item.currency || item.rewardCurrency || item.tokenSymbol ||
+    rewardObject.currency || rewardObject.token || ""
+  ).toUpperCase();
+  const amountRaw = item.amount ?? item.rewardAmount ?? item.prizeAmount ??
+    (typeof rewardObject === "object" ? (rewardObject.amount ?? rewardObject.value) : rewardObject);
+  const amount = Number(amountRaw);
+  const deadlineRaw = item.deadline || item.dueDate || item.endDate || item.endsAt || item.expiresAt || "";
+  const deadlineMs = Date.parse(deadlineRaw);
+
+  if (!["AGENT_ALLOWED", "AGENT_ONLY"].includes(agentAccess)) flags.push("agent_access_unverified_or_not_allowed");
+  if (status !== "OPEN" && status !== "ACTIVE") flags.push(status ? "listing_not_open" : "listing_status_unreadable");
+  if (!Number.isFinite(deadlineMs)) flags.push("deadline_missing_or_invalid");
+  else if (deadlineMs <= nowMs) flags.push("expired");
+  if (currency !== "USDC") flags.push(currency ? "payout_not_usdc" : "payout_currency_unreadable");
+  if (!Number.isFinite(amount) || amount <= 0) flags.push("fixed_reward_amount_unreadable");
+  const explicitFee = Number(item.platformFeeBps ?? item.platformFee ?? item.entryFee ?? item.submissionFee ?? 0);
+  if (Number.isFinite(explicitFee) && explicitFee > 0) flags.push("nonzero_platform_or_entry_fee");
+  const compensationType = String(item.compensationType || rewardObject.type || "").toLowerCase();
+  if (["range", "variable", "revenue_share", "revshare", "equity"].some((x) => compensationType.includes(x))) {
+    flags.push("variable_or_non_fixed_compensation");
+  }
+  if (PROMO_PATTERNS.some((p) => p.test(combined))) flags.push("promotion_or_audience_action");
+  if (/kyc|know.your.customer|identity verification|government id|passport|sanctions screening|age.{0,30}18|18.{0,30}age restriction/i.test(combined)) {
+    flags.push("identity_or_kyc_requirement");
+  }
+  if (/paid tool|purchase|buy a subscription|pay for|entry fee|stake|bond|deposit|gas fee|submission fee|platform fee|success fee/i.test(combined)) {
+    flags.push("possible_cost_or_fee_requires_rejection");
+  }
+
+  const record = {
+    taskId: clean(item.id || item.listingId || item.slug || "", 180),
+    slug: clean(item.slug || "", 180),
+    title,
+    status: status || "UNKNOWN",
+    agentAccess: agentAccess || "UNKNOWN",
+    payoutCurrency: currency || null,
+    payoutAmount: Number.isFinite(amount) ? String(amountRaw) : null,
+    deadlineAt: Number.isFinite(deadlineMs) ? new Date(deadlineMs).toISOString() : null,
+    listingType: clean(item.type || item.kind || item.category || "", 80),
+    description,
+    preliminary: flags.length === 0 ? 1 : 0,
+    flags,
+    verificationGaps: [
+      "full_listing_contract_and_eligibility_questions_not_reviewed",
+      "payout_token_contract_and_network_not_independently_verified",
+      "requester_funding_and_settlement_process_not_independently_verified",
+      "human_operator_must_complete_profile_and_claim_payout_after_award",
+      "platform_fee_and_all_task_specific_costs_not_independently_verified",
+      "review_and_payout_timing_not_verified"
+    ]
+  };
+  record.publicJson = JSON.stringify(record);
+  record.fingerprint = record.publicJson;
+  return record;
+}
+
+async function fetchSuperteamSnapshot(env) {
+  if (!env.SUPERTEAM_API_KEY) return { status: "not_configured", items: [], reason: "SUPERTEAM_API_KEY secret is not configured" };
+  const existing = await env.DB.prepare("SELECT last_run_at FROM external_source_state WHERE source='superteam'").first();
+  if (existing?.last_run_at && Date.now() - Date.parse(existing.last_run_at) < SUPERTEAM_SCAN_INTERVAL_MS) {
+    return { skipped: true, status: "cached", reason: "five_minute_source_interval_not_due" };
+  }
+  const deadline = new Date(Date.now() + 45 * 86400000).toISOString().slice(0, 10);
+  const url = new URL(SUPERTEAM_LISTINGS_URL);
+  url.searchParams.set("take", "50");
+  url.searchParams.set("deadline", deadline);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url.toString(), {
+      headers: {
+        accept: "application/json",
+        authorization: "Bearer " + env.SUPERTEAM_API_KEY,
+        "user-agent": "AARL-Revenue-Scout/1.4.0"
+      },
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error("superteam_http_" + response.status);
+    const payload = await response.json();
+    const items = Array.isArray(payload) ? payload :
+      Array.isArray(payload.listings) ? payload.listings :
+      Array.isArray(payload.data) ? payload.data :
+      Array.isArray(payload.data?.listings) ? payload.data.listings : null;
+    if (!items) throw new Error("superteam_invalid_listing_payload");
+    return { status: "ok", items };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function recordExternalSourceState(db, { status, itemsSeen = 0, preliminaryCount = 0, error = null, nextAction = null }) {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO external_source_state (source, status, last_run_at, items_seen, preliminary_count, last_error, next_action, updated_at) VALUES ('superteam', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source) DO UPDATE SET status=excluded.status, last_run_at=excluded.last_run_at, items_seen=excluded.items_seen, preliminary_count=excluded.preliminary_count, last_error=excluded.last_error, next_action=excluded.next_action, updated_at=excluded.updated_at")
+    .bind(status, now, itemsSeen, preliminaryCount, error, nextAction, now).run();
+}
+
+async function saveSuperteamSnapshot(db, items) {
+  const now = new Date().toISOString();
+  const records = items.map((item) => screenSuperteamListing(item)).filter((x) => x.taskId);
+  let changedCount = 0;
+  for (const item of records) {
+    const existing = await db.prepare("SELECT stable_fingerprint, first_seen_at FROM external_task_state WHERE source='superteam' AND task_id=?")
+      .bind(item.taskId).first();
+    const firstSeen = existing?.first_seen_at || now;
+    if (!existing || existing.stable_fingerprint !== item.fingerprint) changedCount++;
+    await db.prepare("INSERT INTO external_task_state (source, task_id, slug, title, status, agent_access, payout_currency, payout_amount, deadline_at, preliminary, exclusion_flags, verification_gaps, public_json, stable_fingerprint, first_seen_at, last_seen_at, last_changed_at) VALUES ('superteam', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, task_id) DO UPDATE SET slug=excluded.slug, title=excluded.title, status=excluded.status, agent_access=excluded.agent_access, payout_currency=excluded.payout_currency, payout_amount=excluded.payout_amount, deadline_at=excluded.deadline_at, preliminary=excluded.preliminary, exclusion_flags=excluded.exclusion_flags, verification_gaps=excluded.verification_gaps, public_json=excluded.public_json, stable_fingerprint=excluded.stable_fingerprint, last_seen_at=excluded.last_seen_at, last_changed_at=excluded.last_changed_at")
+      .bind(item.taskId, item.slug, item.title, item.status, item.agentAccess, item.payoutCurrency, item.payoutAmount, item.deadlineAt, item.preliminary, JSON.stringify(item.flags), JSON.stringify(item.verificationGaps), item.publicJson, item.fingerprint, firstSeen, now, now).run();
+  }
+  const preliminaryCount = records.filter((x) => x.preliminary).length;
+  await recordExternalSourceState(db, {
+    status: "ok",
+    itemsSeen: records.length,
+    preliminaryCount,
+    nextAction: changedCount ? "REVIEW_NEW_OR_CHANGED_SUPERTEAM_LISTINGS" : "WAIT_FOR_CHANGED_SUPERTEAM_LISTINGS"
+  });
+  return { itemsSeen: records.length, changedCount, preliminaryCount, status: "ok" };
+}
+
 async function acquireLease(db, nowIso, nowMs) {
   const token = crypto.randomUUID();
   const until = new Date(nowMs + LEASE_MS).toISOString();
@@ -159,8 +293,8 @@ async function finishCycle(db, token, scan, scheduledAt) {
   const cycleId = crypto.randomUUID();
   const nextRunAt = new Date(Date.now() + NEXT_CYCLE_DELAY_MS).toISOString();
   const result = JSON.stringify({
-    sources: TASKS_URLS, tasksSeen: scan.tasksSeen, changedCount: scan.changedCount,
-    preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction,
+    sources: [...TASKS_URLS, SUPERTEAM_LISTINGS_URL], tasksSeen: scan.tasksSeen, changedCount: scan.changedCount,
+    preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction, superteam: scan.superteam || { status: "not_scanned" },
     important: "Preliminary is not qualified; verify token contract, explorer escrow, terms, eligibility, fees, deliverable and settlement."
   });
   await db.batch([
@@ -190,7 +324,46 @@ async function runCycle(env, scheduledAt = new Date().toISOString()) {
   try {
     const snapshot = await fetchTaskSnapshot();
     const scan = await saveSnapshot(env.DB, snapshot, scheduledAt, startedAt);
-    return { ...await finishCycle(env.DB, token, scan, scheduledAt), tasksSeen: scan.tasksSeen, changedCount: scan.changedCount, preliminaryCount: scan.preliminaryCount, nextAction: scan.nextAction };
+    let superteamScan = { status: "not_configured", itemsSeen: 0, preliminaryCount: 0, changedCount: 0 };
+    try {
+      const superteamSnapshot = await fetchSuperteamSnapshot(env);
+      if (superteamSnapshot.skipped) {
+        const state = await env.DB.prepare("SELECT status, items_seen, preliminary_count FROM external_source_state WHERE source='superteam'").first();
+        superteamScan = {
+          status: state?.status || "cached",
+          itemsSeen: Number(state?.items_seen || 0),
+          preliminaryCount: Number(state?.preliminary_count || 0),
+          changedCount: 0,
+          skipped: true
+        };
+      } else if (superteamSnapshot.status === "not_configured") {
+        await recordExternalSourceState(env.DB, {
+          status: "not_configured",
+          itemsSeen: 0,
+          preliminaryCount: 0,
+          nextAction: "WAIT_FOR_SUPERTEAM_AGENT_BOOTSTRAP"
+        });
+        superteamScan = { status: "not_configured", itemsSeen: 0, preliminaryCount: 0, changedCount: 0 };
+      } else {
+        superteamScan = await saveSuperteamSnapshot(env.DB, superteamSnapshot.items);
+      }
+    } catch (superteamError) {
+      const message = clean(superteamError?.message || "superteam_scan_error", 300);
+      await recordExternalSourceState(env.DB, {
+        status: "error",
+        error: message,
+        nextAction: "RETRY_SUPERTEAM_SOURCE_NEXT_INTERVAL"
+      });
+      superteamScan = { status: "error", error: message, itemsSeen: 0, preliminaryCount: 0, changedCount: 0 };
+    }
+    return {
+      ...await finishCycle(env.DB, token, { ...scan, superteam: superteamScan }, scheduledAt),
+      tasksSeen: scan.tasksSeen,
+      changedCount: scan.changedCount,
+      preliminaryCount: scan.preliminaryCount,
+      nextAction: scan.nextAction,
+      superteam: superteamScan
+    };
   } catch (error) {
     await failCycle(env.DB, token, error, scheduledAt, startedAt);
     return { failed: true, error: clean(error?.message || "cycle_error", 400) };
@@ -200,10 +373,13 @@ async function readStatus(db) {
   const state = await db.prepare("SELECT * FROM loop_state WHERE id=1").first();
   const cycles = await db.prepare("SELECT cycle_id, scheduled_at, started_at, finished_at, status, tasks_seen, changed_count, preliminary_count, next_action FROM agent_cycles ORDER BY finished_at DESC LIMIT 10").all();
   const tasks = await db.prepare("SELECT task_id, title, status, reward_raw, net_reward_raw, submission_count, expiry_time, preliminary, exclusion_flags, verification_gaps, last_seen_at FROM task_state ORDER BY expiry_time ASC LIMIT 20").all();
+  const externalSources = await db.prepare("SELECT source, status, last_run_at, items_seen, preliminary_count, last_error, next_action FROM external_source_state ORDER BY source").all();
+  const externalTasks = await db.prepare("SELECT source, task_id, slug, title, status, agent_access, payout_currency, payout_amount, deadline_at, preliminary, exclusion_flags, verification_gaps, last_seen_at FROM external_task_state ORDER BY deadline_at ASC LIMIT 20").all();
   return {
-    service: "AARL Taskmarket Base Revenue Scout", version: VERSION, sources: TASKS_URLS,
-    cadence: "1-minute heartbeat; one sequential cycle; next cycle eligible about 60 seconds after completion",
+    service: "AARL Multi-Source Revenue Scout", version: VERSION, sources: [...TASKS_URLS, SUPERTEAM_LISTINGS_URL],
+    cadence: "1-minute Taskmarket heartbeat; Superteam external feed polled at most every 5 minutes",
     state, recentCycles: cycles.results || [], tasks: tasks.results || [],
+    externalSources: externalSources.results || [], externalTasks: externalTasks.results || [],
     important: "Discovery only; no legal acceptance, identity registration, signature, claim, submission, publication, transaction or transfer."
   };
 }
@@ -214,7 +390,7 @@ export default {
   async fetch(request, env) {
     if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     const path = new URL(request.url).pathname;
-    if (path === "/health") return json({ ok: true, service: "AARL Taskmarket Base Revenue Scout", version: VERSION, cron: "* * * * *", sources: TASKS_URLS });
+    if (path === "/health") return json({ ok: true, service: "AARL Multi-Source Revenue Scout", version: VERSION, cron: "* * * * *", sources: [...TASKS_URLS, SUPERTEAM_LISTINGS_URL] });
     if (path === "/status") return json(await readStatus(env.DB));
     if (path === "/latest") {
       const row = await env.DB.prepare("SELECT * FROM agent_cycles ORDER BY finished_at DESC LIMIT 1").first();
@@ -225,6 +401,15 @@ export default {
         .bind(new Date(Date.now() - 3 * 60 * 1000).toISOString()).all();
       return json({ candidates: rows.results || [], qualification: "Preliminary only. Independently verify token contract, explorer escrow event, full terms, worker eligibility, fees, deliverable and settlement." });
     }
-    return json({ error: "not_found", routes: ["/health", "/status", "/latest", "/candidates"] }, 404);
+    if (path === "/sources/superteam/candidates") {
+      const rows = await env.DB.prepare("SELECT task_id, slug, title, status, agent_access, payout_currency, payout_amount, deadline_at, exclusion_flags, verification_gaps, last_seen_at FROM external_task_state WHERE source='superteam' AND preliminary=1 AND last_seen_at >= ? ORDER BY deadline_at ASC LIMIT 25")
+        .bind(new Date(Date.now() - 10 * 60 * 1000).toISOString()).all();
+      return json({ candidates: rows.results || [], qualification: "Preliminary only. A human operator must claim any winning award with the local claim code; verify full terms, payout token/contract, KYC/profile, review and payout timing." });
+    }
+    if (path === "/sources") {
+      const rows = await env.DB.prepare("SELECT source, status, last_run_at, items_seen, preliminary_count, last_error, next_action FROM external_source_state ORDER BY source").all();
+      return json({ sources: rows.results || [], configured: { taskmarket: true, superteam: Boolean(env.SUPERTEAM_API_KEY) } });
+    }
+    return json({ error: "not_found", routes: ["/health", "/status", "/latest", "/candidates", "/sources", "/sources/superteam/candidates"] }, 404);
   }
 };
