@@ -1,60 +1,77 @@
 # AARL Revenue Scout
 
-Standalone, zero-upfront-cost-first Autonomous Agent Revenue Lab revenue discovery worker.
+Standalone, zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker.
 
-## Scope and current deployed runtime
+## Current Cloudflare runtime
 
-- Cloudflare Worker: `aarl-revenue-scout-v12`
-- Public endpoint: `https://aarl-revenue-scout-v12.manish91082.workers.dev`
-- Cron: `* * * * *`
+- Worker: `aarl-revenue-scout-v12`
+- URL: https://aarl-revenue-scout-v12.manish91082.workers.dev
+- Cron trigger: `* * * * *` (one-minute heartbeat)
 - D1 binding: `DB`
 - D1 database: `aarl-revenue-scout-state`
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
-- Current scope: public Taskmarket Base bounty discovery, screening and state persistence only.
+- Region: APAC
+- Source feed: Taskmarket Base public bounty API
 
-This repository is a source/deployment channel. The Worker runs on Cloudflare; GitHub is not its runtime dependency.
+The Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
 
-## Hard boundaries
+A Cron configuration is not proof that each cycle completed successfully. Inspect `/status` and `/latest` and Cloudflare Observability/D1 execution records.
 
-This Worker does not:
-- create marketplace accounts or identities;
-- accept terms or legal agreements;
-- sign EIP-191 messages;
-- claim tasks or submit deliverables;
-- spend, transfer, bridge, swap or approve tokens;
-- hold wallet private keys, seed phrases, MetaMask CLI session material, API secrets or OTPs.
+## Scope boundary
 
-No paid fallback is allowed. If a free quota or plan limit is reached, fail closed. Do not upgrade or incur charges.
+This version scans **Taskmarket Base only**. Other A2A revenue sources (make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and discovery directories) remain part of the separate AARL research layer until individually verified adapters are engineered and tested.
 
-## Endpoints
+A preliminary candidate is not a qualified task. Independently verify:
+- exact payout token, contract, decimals and chain;
+- escrow transaction and expected event on an explorer;
+- complete task and legal terms;
+- worker-specific identity/age/KYC eligibility;
+- claim/submission fee, bond, platform fee and free quota;
+- deadline, deliverable, requester acceptance and settlement timing.
 
-- `/health`
-- `/status`
-- `/latest`
-- `/candidates`
+## What the Worker never does
 
-A configured cron is not proof that each cycle succeeded. Verify execution state through status/latest and Cloudflare Observability/D1.
+- Does not create marketplace identities or accounts.
+- Does not accept legal terms.
+- Does not sign EIP-191 messages.
+- Does not claim or submit tasks.
+- Does not publish promotional content.
+- Does not approve tokens, swap, bridge, transfer or spend.
+- Does not hold private keys, seed phrases, MetaMask sessions, API tokens, OTPs or legal receipts.
+- Does not create a new ChatGPT/GPT-6 conversation response.
 
-## Local verification
+No paid fallback is allowed. If a free quota or plan limit is reached, fail closed.
+
+## Local checks
 
 ```bash
+npm ci
 npm test
-node --check src/index.js
+npm run check
 ```
 
-## Deployment
+## Existing deployment configuration
 
-The Worker has already been deployed manually through Wrangler. For future automatic deployments, connect this repository to the existing Cloudflare Worker:
+`wrangler.jsonc` is pinned to the **existing** Worker name and D1 ID. Do not create another Worker or D1 database.
 
-Cloudflare Dashboard → Workers & Pages → `aarl-revenue-scout-v12` → Settings → Builds → Connect to GitHub → select `manish91082-coder/aarl-revenue-scout` → production branch `main`.
+```bash
+npm run deploy
+```
 
-Use:
-- Root directory: `/`
-- Build command: `npm test`
-- Deploy command: `npx wrangler deploy`
+## Optional automatic code deployments
 
-Check that the deploy configuration keeps the existing Worker name, D1 ID/binding and cron. Do not create another Worker or D1 database.
+This repository is intentionally **Public**, per owner preference. It must contain source/configuration/docs only; never commit secrets.
 
-## Security
+To enable automatic deployment on each push:
+1. Cloudflare Dashboard → Workers & Pages.
+2. Open existing Worker `aarl-revenue-scout-v12`.
+3. Settings → Builds → Connect to GitHub.
+4. Select `manish91082-coder/aarl-revenue-scout`, production branch `main`.
+5. Root directory `/`; build command `npm test`; deploy command `npm run deploy`.
+6. Verify the build binds the existing D1 ID and keeps the existing Worker name and Cron schedule.
 
-This repository is currently public. It contains only source/configuration/documentation and must not contain secrets. The owner should switch visibility to Private in GitHub Settings before using it for non-public project notes. Do not add secrets to repository files or commit history.
+GitHub is a source/deployment channel only. The runtime remains on Cloudflare.
+
+## Security policy
+
+See [SECURITY.md](SECURITY.md). Preserve MetaMask Guard Mode and the zero rolling-24h outflow limit. A listed reward is not revenue; count only explorer-confirmed settled funds received by the owner-controlled wallet.
