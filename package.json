@@ -6,7 +6,7 @@
   "description": "Standalone Taskmarket Base revenue discovery and state worker for AARL",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/index.js && for f in scripts/*.sh; do bash -n \"$f\"; done && node --check scripts/github-revenue-scout.mjs",
+    "check": "node --check src/index.js && for f in scripts/*.sh; do bash -n \"$f\"; done && node --check scripts/github-revenue-scout.mjs && node --check scripts/remote-execution-bridge.mjs",
     "build": "npm test && npm run check",
     "deploy": "wrangler d1 migrations apply aarl-revenue-scout-state --remote && wrangler deploy"
   },
