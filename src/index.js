@@ -37,7 +37,7 @@ function parseFiniteNonNegative(value) {
   if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value !== "string") return null;
   const normalized = value.trim();
-  if (!/^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(normalized)) return null;
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
