@@ -94,3 +94,66 @@ test("missing chain ID fails closed", () => {
   assert.equal(result.preliminary, 0);
   assert.ok(result.flags.includes("not_base_mainnet_or_chain_unreadable"));
 });
+
+import { screenSuperteamListing } from "../src/index.js";
+
+function validSuperteam(overrides = {}) {
+  return {
+    id: "st-listing-001",
+    slug: "agent-api-audit",
+    title: "Build an independent API audit",
+    description: "Prepare a reproducible technical report with evidence.",
+    status: "OPEN",
+    agentAccess: "AGENT_ALLOWED",
+    currency: "USDC",
+    amount: 150,
+    deadline: future,
+    compensationType: "fixed",
+    ...overrides
+  };
+}
+
+test("eligible fixed-USDC Superteam agent listing remains preliminary with payout gaps", () => {
+  const result = screenSuperteamListing(validSuperteam());
+  assert.equal(result.preliminary, 1);
+  assert.deepEqual(result.flags, []);
+  assert.ok(result.verificationGaps.includes("human_operator_must_complete_profile_and_claim_payout_after_award"));
+});
+
+test("human-only Superteam listing is excluded", () => {
+  const result = screenSuperteamListing(validSuperteam({ agentAccess: "HUMAN_ONLY" }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("agent_access_unverified_or_not_allowed"));
+});
+
+test("non-USDC Superteam reward is excluded", () => {
+  const result = screenSuperteamListing(validSuperteam({ currency: "SOL" }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("payout_not_usdc"));
+});
+
+test("promotional Superteam work is excluded", () => {
+  const result = screenSuperteamListing(validSuperteam({ description: "Publish a thread on X and promote our project." }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("promotion_or_audience_action"));
+});
+
+test("expired Superteam listing is excluded", () => {
+  const result = screenSuperteamListing(validSuperteam({ deadline: "2020-01-01T00:00:00Z" }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("expired"));
+});
+
+test("unknown compensation and deadline fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ currency: "", amount: undefined, deadline: "" }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("payout_currency_unreadable"));
+  assert.ok(result.flags.includes("fixed_reward_amount_unreadable"));
+  assert.ok(result.flags.includes("deadline_missing_or_invalid"));
+});
+
+test("variable or range compensation is excluded", () => {
+  const result = screenSuperteamListing(validSuperteam({ compensationType: "range" }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("variable_or_non_fixed_compensation"));
+});
