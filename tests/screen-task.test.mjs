@@ -35,6 +35,18 @@ test("valid Base bounty is preliminary only and retains verification gaps", () =
   assert.ok(result.verificationGaps.includes("escrow_transaction_and_expected_event_not_explorer_verified"));
 });
 
+test("zero-stake claim is preliminary without bounty submission-count requirements", () => {
+  const result = screenTask(validTask({ mode: "claim", submissionCount: undefined }));
+  assert.equal(result.preliminary, 1);
+  assert.deepEqual(result.flags, []);
+});
+
+test("claim tasks requiring any stake are excluded", () => {
+  const result = screenTask(validTask({ mode: "claim", submissionCount: undefined, stakeRequired: true, stakeBps: 1 }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("stake_required_or_unreadable"));
+});
+
 test("promotional work is excluded", () => {
   const result = screenTask(validTask({ description: "Publish the results on X and promote the project." }));
   assert.equal(result.preliminary, 0);
@@ -43,8 +55,15 @@ test("promotional work is excluded", () => {
 
 test("stake and nonzero platform fees are excluded", () => {
   const result = screenTask(validTask({ stakeRequired: true, platformFeeBps: 100 }));
-  assert.ok(result.flags.includes("stake_or_bond_required"));
+  assert.ok(result.flags.includes("stake_required_or_unreadable"));
   assert.ok(result.flags.includes("platform_fee_nonzero"));
+});
+
+test("unknown stake and fee fields fail closed", () => {
+  const result = screenTask(validTask({ stakeRequired: undefined, platformFeeBps: undefined }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("stake_required_or_unreadable"));
+  assert.ok(result.flags.includes("platform_fee_unreadable"));
 });
 
 test("expired tasks are excluded", () => {
