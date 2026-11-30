@@ -33,10 +33,10 @@ async function fixture(overrides = {}) {
       rpcProviderId: "rpc-provider-a",
       chainId: "8453",
       blockNumber: "123456",
-      blockHash: "e".repeat(64),
+      blockHash: "0x" + "e".repeat(64),
       escrowContract: "0x2222222222222222222222222222222222222222",
       eventSignature: "TaskFunded(bytes32,address,uint256)",
-      transactionHash: "f".repeat(64),
+      transactionHash: "0x" + "f".repeat(64),
       tokenContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       amountBaseUnits: "1000000",
       beneficiary: "0x1111111111111111111111111111111111111111",
@@ -134,4 +134,27 @@ test("rejects malformed UTF-8 byte input", async () => {
     reserveReplay: async () => true
   });
   assert.equal(result.code, "json_or_unicode_invalid");
+});
+
+test("rejects escrow evidence not bound to the signed payout subject", async () => {
+  const f = await fixture();
+  const parsed = JSON.parse(f.envelope);
+  parsed.payload.verification.beneficiary = "0x3333333333333333333333333333333333333333";
+  const { default: canonicalize } = await import("canonicalize");
+  const keyPair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = new Uint8Array(await webcrypto.subtle.exportKey("raw", keyPair.publicKey));
+  const signature = new Uint8Array(await webcrypto.subtle.sign(
+    { name: "Ed25519" },
+    keyPair.privateKey,
+    enc.encode("AARL-EVIDENCE-ATTESTATION-V1\\n" + canonicalize(parsed.payload))
+  ));
+  parsed.signature.keyId = "binding-key";
+  parsed.signature.value = b64url(signature);
+  f.options.trustedKeys["binding-key"] = {
+    status: "ACTIVE",
+    publicKey: b64url(publicKey),
+    notBefore: "2026-11-01T00:00:00.000Z"
+  };
+  const result = await verifyAttestation(JSON.stringify(parsed), f.options);
+  assert.equal(result.code, "escrow_beneficiary_or_listing_binding_invalid");
 });
