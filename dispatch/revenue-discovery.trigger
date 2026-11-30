@@ -1,3 +1,4 @@
 AARL controlled discovery trigger. Read-only public scans only. Fresh run requested 2026-11-30 16:21 IST. No paid actions, claims, submissions, identity onboarding, or secrets.
 
 AARL-0.78 fresh revenue scan 2026-11-30T10:51:23Z
+# payout-guard verification checkpoint 30 Nov 2026
