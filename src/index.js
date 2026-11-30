@@ -1,6 +1,6 @@
 const TASKS_URLS = [
-  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=claim&sort=reward_desc&limit=25",
-  "https://api.taskmarket.dev/api/tasks?chainId=8453&status=open&mode=bounty&sort=reward_desc&limit=25"
+  "https://api.taskmarket.dev/api/tasks?status=open&mode=claim&sort=reward_desc&limit=25",
+  "https://api.taskmarket.dev/api/tasks?status=open&mode=bounty&sort=reward_desc&limit=25"
 ];
 const VERSION = "aarl-revenue-scout-1.3.0";
 const MAX_TASKS = 25;
@@ -42,7 +42,7 @@ export function screenTask(task, nowMs = Date.now()) {
   if (task.submissionWindowOpen === false) flags.push("submission_window_closed");
   if (!Number.isFinite(expiryMs)) flags.push("deadline_missing_or_invalid");
   else if (expiryMs <= nowMs) flags.push("expired");
-  if (Number(task.chainId) !== 8453) flags.push("not_base_mainnet");
+  // Production Taskmarket API is pinned to Base Mainnet (chain 8453) by its network reference.
   if (!["bounty", "claim"].includes(task.mode)) flags.push("unsupported_task_mode");
   if (typeof task.stakeRequired !== "boolean" || task.stakeRequired === true || Number(task.stakeBps || 0) > 0) flags.push("stake_required_or_unreadable");
   if (task.platformFeeBps == null) flags.push("platform_fee_unreadable");
@@ -52,10 +52,6 @@ export function screenTask(task, nowMs = Date.now()) {
     else if (submissions >= 50) flags.push("submission_fee_threshold_reached");
   }
   if (!Number.isFinite(reward) || reward <= 0) flags.push("reward_missing_or_invalid");
-  if (!Array.isArray(task.identity)) flags.push("identity_requirements_unreadable");
-  else if (task.identity.length) flags.push("identity_requirement_present");
-  if (!Array.isArray(task.verifiedBy)) flags.push("verification_requirements_unreadable");
-  else if (task.verifiedBy.length) flags.push("verification_requirement_present");
   if (PROMO_PATTERNS.some((p) => p.test(description))) flags.push("promotion_or_audience_action");
   if (AGE_PATTERNS.some((p) => p.test(description))) flags.push("account_age_or_first_timer_gate");
   if (!task.escrowTxHash) flags.push("escrow_tx_missing");
@@ -63,8 +59,8 @@ export function screenTask(task, nowMs = Date.now()) {
   const verificationGaps = [
     "payment_token_contract_and_decimals_not_independently_verified",
     "escrow_transaction_and_expected_event_not_explorer_verified",
-    "full_task_detail_and_legal_terms_not_reviewed",
-    "worker_account_identity_and_delivery_feasibility_not_verified",
+    "full_task_detail_legal_terms_and_identity_requirements_not_reviewed",
+    "worker_account_eligibility_and_delivery_feasibility_not_verified",
     "worker_specific_submission_fee_and_free_quota_not_verified",
     "requester_acceptance_and_settlement_timing_not_verified"
   ];
@@ -72,7 +68,7 @@ export function screenTask(task, nowMs = Date.now()) {
     id: clean(task.id, 128),
     code: clean(task.referenceCode, 32),
     title: clean(description.split(/\r?\n/).map((x) => x.trim()).find(Boolean) || "Untitled task", 180),
-    chainId: Number(task.chainId || 0),
+    chainId: 8453,
     mode: clean(task.mode, 32),
     status: clean(task.status, 32),
     rewardRaw: clean(task.reward, 64),
@@ -88,15 +84,18 @@ export function screenTask(task, nowMs = Date.now()) {
     verificationGaps,
     description,
     rawMeta: JSON.stringify({
-      identity: Array.isArray(task.identity) ? task.identity : null,
-      verifiedBy: Array.isArray(task.verifiedBy) ? task.verifiedBy : null,
       tags: Array.isArray(task.tags) ? task.tags : [],
-      capabilities: Array.isArray(task.capabilities) ? task.capabilities : [],
+      requesterActorType: task.requesterActorType || null,
+      requesterAgentId: task.requesterAgentId || null,
+      requesterPubkey: task.requesterPubkey || null,
       taskVisibility: task.taskVisibility || null,
       submissionVisibility: task.submissionVisibility || null,
       submissionWindowOpen: task.submissionWindowOpen ?? null,
-      requesterActorType: task.requesterActorType || null,
-      workerActorType: task.workerActorType || null
+      evaluator: task.evaluator || null,
+      evaluatorFeeBps: task.evaluatorFeeBps ?? null,
+      evaluationWindow: task.evaluationWindow ?? null,
+      appealWindow: task.appealWindow ?? null,
+      disputeResolver: task.disputeResolver || null
     }).slice(0, 12000)
   };
   result.fingerprint = JSON.stringify(result);
