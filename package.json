@@ -2,10 +2,14 @@
   "name": "aarl-revenue-scout",
   "version": "1.2.1",
   "private": true,
+  "type": "module",
   "description": "Standalone Taskmarket Base revenue discovery and state worker for AARL",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test tests/screen-task.test.mjs",
     "check": "node --check src/index.js",
     "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
   }
 }
