@@ -13,7 +13,12 @@ export const BASE_USDC = Object.freeze({
 
 const present = (value) => typeof value === "string" && value.trim().length > 0;
 const positive = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
-const zero = (value) => Number.isFinite(Number(value)) && Number(value) === 0;
+const zero = (value) => {
+  if (typeof value === "number") return Number.isFinite(value) && value === 0;
+  if (typeof value !== "string") return false;
+  const normalized = value.trim();
+  return /^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(normalized) && Number(normalized) === 0;
+};
 const hash = (value) => /^0x[0-9a-fA-F]{64}$/.test(String(value || ""));
 const url = (value) => {
   try { const parsed = new URL(value); return parsed.protocol === "https:"; }
