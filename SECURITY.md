@@ -23,3 +23,7 @@ Use Cloudflare Free and D1 Free only. No paid fallback, billing activation, paid
 ## Reporting
 
 A reward listing is not revenue. Count revenue only after an explorer-confirmed settled crypto transfer reaches the owner-controlled wallet.
+
+## Superteam credentials
+
+The Superteam API key belongs only in the existing AARL Worker secret named `SUPERTEAM_API_KEY`; the local copy belongs only in `~/.taskmarket-aarl/superteam/api-key` with restrictive file permissions. The human payout claim code belongs only in `~/.taskmarket-aarl/superteam/claim-code` and the owner's offline password manager. Never commit either value, print either value, put them in D1, Cloudflare build variables, GitHub Actions logs, Dropbox Paper, or ChatGPT. The bootstrap script must verify the active Cloudflare Account ID and the exact AARL Worker name before setting any secret.
