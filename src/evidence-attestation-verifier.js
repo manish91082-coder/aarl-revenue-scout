@@ -20,12 +20,21 @@ function decodeBase64Url(value, expectedBytes) {
   }
 }
 
-function parseStrictJson(raw, maxBytes) {
-  if (typeof raw !== "string" || raw.length === 0) throw new Error("invalid_json_input");
+function parseStrictJson(input, maxBytes) {
+  let raw;
+  if (typeof input === "string") {
+    raw = input;
+  } else if (input instanceof Uint8Array || input instanceof ArrayBuffer) {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    if (bytes.byteLength > maxBytes) throw new Error("payload_too_large");
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } else {
+    throw new Error("invalid_json_input");
+  }
+  if (raw.length === 0) throw new Error("invalid_json_input");
   const bytes = new TextEncoder().encode(raw);
   if (bytes.byteLength > maxBytes) throw new Error("payload_too_large");
-  // TextDecoder fatal mode rejects malformed UTF-8 when the caller supplies bytes.
-  // This string boundary additionally rejects unpaired UTF-16 surrogates.
+  // Reject unpaired UTF-16 surrogates when the caller supplied a JS string.
   for (let i = 0; i < raw.length; i++) {
     const c = raw.charCodeAt(i);
     if (c >= 0xd800 && c <= 0xdbff) {
