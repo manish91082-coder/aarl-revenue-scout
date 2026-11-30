@@ -127,6 +127,24 @@ test("unknown Superteam fee fields fail closed", () => {
   assert.ok(result.flags.includes("fee_or_cost_unknown"));
 });
 
+test("whitespace-only Superteam fee strings fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: "   " }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("fee_or_cost_unknown"));
+});
+
+test("boolean Superteam fee values fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: false }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("fee_or_cost_unknown"));
+});
+
+test("a positive secondary Superteam fee cannot be masked by zero platform fee", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: 0, entryFee: 5 }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("nonzero_platform_or_entry_fee"));
+});
+
 test("human-only Superteam listing is excluded", () => {
   const result = screenSuperteamListing(validSuperteam({ agentAccess: "HUMAN_ONLY" }));
   assert.equal(result.preliminary, 0);
