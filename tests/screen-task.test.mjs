@@ -12,6 +12,7 @@ function validTask(overrides = {}) {
     reward: "5000000",
     netReward: "5000000",
     status: "open",
+    chainId: 8453,
     expiryTime: future,
     mode: "bounty",
     stakeRequired: false,
@@ -80,4 +81,16 @@ test("high submission count is excluded", () => {
   const result = screenTask(validTask({ submissionCount: 50 }));
   assert.equal(result.preliminary, 0);
   assert.ok(result.flags.includes("submission_fee_threshold_reached"));
+});
+
+test("non-Base tasks are excluded", () => {
+  const result = screenTask(validTask({ chainId: 1 }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("not_base_mainnet_or_chain_unreadable"));
+});
+
+test("missing chain ID fails closed", () => {
+  const result = screenTask(validTask({ chainId: undefined }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("not_base_mainnet_or_chain_unreadable"));
 });
