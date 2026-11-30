@@ -1,1 +1,1 @@
-AARL Jobbi controlled discovery trigger. Read-only public index scan only. Triggered by the AARL continuity workflow update on 2026-11-30.
+AARL Jobbi controlled discovery trigger. Read-only public index scan only. Fresh run requested 2026-11-30. No claims, submissions, identity onboarding, paid actions, or secrets.
