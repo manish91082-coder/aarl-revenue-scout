@@ -85,6 +85,9 @@ async function taskmarket() {
       const count = Number(d.submissionCount ?? t.submissionCount);
       if (!Number.isFinite(count)) flags.push("submission_count_unreadable");
       else if (count >= 50) flags.push("free_submission_threshold_exceeded");
+      // The public feed does not expose this worker's remaining free-submission quota.
+      // Fail closed: never treat an unknown worker quota as permission to pay x402.
+      else flags.push("worker_free_submission_quota_unverified");
     }
     if (promo.test(description)) flags.push("promotion_or_publication_required");
     if (identity.test(description)) flags.push("identity_or_account_gate");
