@@ -253,3 +253,54 @@ Release remains blocked until:
 - Adversarial tests pass on exact commit SHA.
 - The gate rejects unsigned or caller-asserted trust booleans.
 - No execution, signing, claiming, submission, payment, or fund movement is enabled by this contract.
+
+
+## 11. Mandatory security clarifications before implementation
+
+These clarifications are normative. They close gaps identified during the design review and must be implemented before any verifier is treated as production-trusted.
+
+### 11.1 Escrow contract and event registry
+
+- There is no universal escrow contract or event signature assumed by this specification.
+- Maintain a separately reviewed, versioned allowlist keyed by marketplace + sponsor/escrow identity + network. Each entry must identify the exact chain ID, escrow contract address, deployed-code identity where applicable, ABI/version, event signature and indexed/non-indexed field layout, token contract, and the supported listing-binding mechanism.
+- A transaction hash, USDC Transfer event, or generic event emitted by an unregistered contract is not escrow proof.
+- If the sponsor's escrow contract, ABI, event semantics, or listing binding cannot be independently established, return an explicit unsupported/unverifiable result and block economic clearance. Never infer or fabricate an escrow address or event.
+- Registry changes require review, immutable versioning, and an effective time. Historical attestations must retain the exact registry version used.
+
+### 11.2 Attested verifier output versus caller assertions
+
+- The `escrow.verified` field is only a verifier-produced conclusion inside a signed attestation. It must never be accepted from a marketplace adapter, API caller, task record, or unsigned JSON object.
+- The gate must verify the signature, trusted key status, schema, freshness, evidence digests, subject binding, and verifier policy before it interprets any attested result.
+- Prefer a structured `verification` object containing the verifier ID/version, registry version, RPC observation references, receipt status, block reference, finality result, decoded contract/event identity, token, amount, beneficiary, and listing-binding result. A lone boolean is insufficient as an auditable record.
+- A valid signature authenticates the verifier's statement, not the correctness of its code or data. Verifier implementation and trust bootstrap require independent review.
+
+### 11.3 RPC provenance, finality, and reorganisation handling
+
+- Record RPC provider identity, endpoint configuration ID (never credentials), chain ID response, request time, response digest/reference, block number, block hash, and the finality policy/version used.
+- For high-value or contested escrow evidence, require corroboration from independently operated RPC sources. Two endpoints backed by the same underlying provider or infrastructure do not count as independent corroboration.
+- Re-fetch the receipt and canonical block reference immediately before any later human review or execution-stage transition. If the receipt disappears, block hash changes, or the chain reorganises, invalidate the attestation and return to a blocked state.
+- Define finality in a versioned Base-specific policy. Do not treat a fixed confirmation count as universal finality without documenting its threat model.
+
+### 11.4 Duplicate-key JSON and canonicalization
+
+- Duplicate JSON keys must be detected while parsing the original UTF-8 bytes, before conversion to an ordinary JavaScript object. A normal `JSON.parse` result cannot prove that the source had no duplicate keys.
+- Reject invalid UTF-8, duplicate keys at any nesting depth, unsupported numeric representations, and payloads that cannot be reproduced exactly under the selected RFC 8785 implementation.
+- Preserve the exact original payload bytes separately from the canonical bytes and record both digests. Verify the signature over the specified canonical bytes only.
+
+### 11.5 Evidence storage and source freshness
+
+- Immutable evidence references must resolve to retained bytes or an independently retrievable immutable object version, not merely a mutable URL.
+- Store object version/generation, content length, media type, capture timestamp, source response status, and relevant cache/ETag metadata where available. ETag is metadata, not a cryptographic digest.
+- The verifier must independently re-fetch the listing and compare all decision-critical facts, including terms, eligibility, fees, payout network, payout asset contract, amount, deadline, and settlement conditions.
+- A valid signature over stale, incomplete, or contradicted evidence must fail verification. Changed terms or economics require a new evidence bundle and attestation.
+
+### 11.6 Verifier software identity and trust bootstrap
+
+- Bind the verifier software release/version, source commit or reproducible build identity, policy version, escrow registry version, and normalization procedure version into the attestation.
+- The public-key trust anchor must be provisioned out-of-band. A key included in an attestation cannot make itself trusted.
+- Key revocation, verifier compromise, and policy rollback must have an explicit incident procedure. Revocation must invalidate current attestations immediately; historical verification must be separately labelled and must never restore execution eligibility.
+- Test keys may be generated ephemerally inside isolated test processes only. No production keypair is generated or stored by this design change.
+
+### 11.7 Release-blocking rule
+
+Implementation must not proceed to production trust until the above requirements have adversarial tests and independent review. Unsupported marketplace escrow designs remain blocked under the current zero-owner-outlay policy. All outcomes remain qualification evidence only; execution, signing, claiming, submission, payment, and fund movement remain disabled.
