@@ -13,12 +13,19 @@ await fs.mkdir(outDir, { recursive: true });
 
 const promo = /\b(publish|post|tweet|thread|promote|promotion|advertis|marketing|grow audience|drive traffic|follow us|social media|x\.com|twitter|bluesky|linkedin|instagram|tiktok)\b/i;
 const identity = /\b(kyc|know your customer|government id|passport|identity verification|verified email|github verification|first.?timer|account age|age restriction|18\+)\b/i;
-const cost = /\b(stake|bond|deposit|entry fee|submission fee|platform fee|success fee|paid tool|purchase|subscription|buy credits|gas fee)\b/i;
+const cost = /\b(stake|bond|deposit|entry fee|submission fee|paid tool|purchase|subscription|buy credits|gas fee)\b/i;
 
-function amountUSDC(raw) {
-  const n = Number(raw);
-  return Number.isFinite(n) ? n / 1_000_000 : null;
+function amountUSDCBase(raw) {
+  if (raw === null || raw === undefined || !/^\\d+$/.test(String(raw))) return null;
+  return BigInt(String(raw));
 }
+function formatUSDCBase(base) {
+  if (base === null) return null;
+  const whole = base / 1_000_000n;
+  const fraction = String(base % 1_000_000n).padStart(6, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+const BASE_USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bdA02913".toLowerCase();
 function addSummary(title, lines) {
   const p = process.env.GITHUB_STEP_SUMMARY;
   if (p) return fs.appendFile(p, `\n## ${title}\n${lines.map(x => `- ${x}`).join("\n")}\n`);
@@ -58,10 +65,21 @@ async function taskmarket() {
     else if (expiry <= now) flags.push("expired");
     if (Number(d.chainId ?? t.chainId) !== 8453) flags.push("base_chain_unverified");
     if (String(d.mode || t.mode) !== mode) flags.push("mode_mismatch");
-    const reward = amountUSDC(d.reward ?? t.reward);
-    if (!(reward > 0)) flags.push("reward_missing_or_invalid");
+    const rewardRaw = d.reward ?? t.reward;
+    const rewardBase = amountUSDCBase(rewardRaw);
+    const reward = rewardBase === null ? null : Number(rewardBase) / 1_000_000;
+    if (rewardBase === null || rewardBase <= 0n) flags.push("reward_missing_or_invalid");
+    const tokenAddress = d.paymentTokenAddress || d.tokenAddress || d.rewardTokenAddress || d.payoutTokenAddress || null;
+    const tokenSymbol = d.paymentTokenSymbol || d.rewardTokenSymbol || d.payoutTokenSymbol || d.currency || null;
+    if (tokenAddress && String(tokenAddress).toLowerCase() !== BASE_USDC) flags.push("non_usdc_payout_token");
+    if (tokenSymbol && String(tokenSymbol).toUpperCase() !== "USDC") flags.push("non_usdc_payout_token");
+    const feeBps = Number(d.platformFeeBps);
+    if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 10000) flags.push("platform_fee_rate_unreadable");
+    const estimatedNetBase = rewardBase !== null && Number.isInteger(feeBps) && feeBps >= 0 && feeBps <= 10000
+      ? (rewardBase * BigInt(10000 - feeBps)) / 10000n : null;
+    const reportedNetBase = amountUSDCBase(d.netReward);
+    if (reportedNetBase !== null && rewardBase !== null && reportedNetBase > rewardBase) flags.push("reported_net_exceeds_gross");
     if (d.stakeRequired !== false || Number(d.stakeBps ?? -1) !== 0) flags.push("stake_zero_not_proven");
-    if (Number(d.platformFeeBps ?? -1) !== 0) flags.push("platform_fee_zero_not_proven");
     if (!d.escrowTxHash) flags.push("escrow_tx_missing");
     if (mode === "bounty") {
       const count = Number(d.submissionCount ?? t.submissionCount);
@@ -85,6 +103,10 @@ async function taskmarket() {
       title: description.split("\n").map(x => x.trim()).find(Boolean)?.slice(0,180) || "Untitled",
       status: d.status || t.status || null,
       rewardUSDC: reward,
+      grossRewardUSDC: formatUSDCBase(rewardBase),
+      platformFeeBps: Number.isInteger(feeBps) ? feeBps : null,
+      estimatedNetRewardUSDC: formatUSDCBase(reportedNetBase !== null ? reportedNetBase : estimatedNetBase),
+      payoutToken: tokenSymbol || (tokenAddress ? tokenAddress : "USDC-by-Base-chain-route"),
       submissionCount: d.submissionCount ?? t.submissionCount ?? null,
       expiryTime: d.expiryTime || t.expiryTime || null,
       escrowTxHash: d.escrowTxHash || null,
