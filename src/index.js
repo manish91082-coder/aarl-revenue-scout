@@ -2,7 +2,7 @@ const TASKS_URLS = [
   "https://api.taskmarket.dev/api/tasks?status=open&mode=claim&sort=reward_desc&limit=25",
   "https://api.taskmarket.dev/api/tasks?status=open&mode=bounty&sort=reward_desc&limit=25"
 ];
-const VERSION = "aarl-revenue-scout-1.3.0";
+const VERSION = "aarl-revenue-scout-1.3.1";
 const MAX_TASKS = 25;
 const LEASE_MS = 4 * 60 * 1000;
 const NEXT_CYCLE_DELAY_MS = 60 * 1000;
