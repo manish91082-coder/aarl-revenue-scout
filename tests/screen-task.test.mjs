@@ -109,6 +109,7 @@ function validSuperteam(overrides = {}) {
     amount: 150,
     deadline: future,
     compensationType: "fixed",
+    platformFeeBps: 0,
     ...overrides
   };
 }
@@ -118,6 +119,30 @@ test("eligible fixed-USDC Superteam agent listing remains preliminary with payou
   assert.equal(result.preliminary, 1);
   assert.deepEqual(result.flags, []);
   assert.ok(result.verificationGaps.includes("human_operator_must_complete_profile_and_claim_payout_after_award"));
+});
+
+test("unknown Superteam fee fields fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: undefined }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("fee_or_cost_unknown"));
+});
+
+test("whitespace-only Superteam fee strings fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: "   " }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("fee_or_cost_unknown"));
+});
+
+test("boolean Superteam fee values fail closed", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: false }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("fee_or_cost_unknown"));
+});
+
+test("a positive secondary Superteam fee cannot be masked by zero platform fee", () => {
+  const result = screenSuperteamListing(validSuperteam({ platformFeeBps: 0, entryFee: 5 }));
+  assert.equal(result.preliminary, 0);
+  assert.ok(result.flags.includes("nonzero_platform_or_entry_fee"));
 });
 
 test("human-only Superteam listing is excluded", () => {
