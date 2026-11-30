@@ -123,3 +123,37 @@ test("only adjacent forward transitions are allowed", () => {
   assert.equal(canTransition("DISCOVERED", "ECONOMICALLY_CLEAR"), false);
   assert.equal(canTransition("EXECUTION_READY", "DISCOVERED"), false);
 });
+
+
+test("boolean and malformed reward amounts are rejected", () => {
+  for (const value of [true, false, null, "", "   ", "NaN", "Infinity", "-2"]) {
+    const result = assessOpportunity({ ...base, rewardAmount: value });
+    assert.ok(result.stages[2].blockers.includes("reward_missing_or_invalid"));
+  }
+});
+
+test("numeric reward string and number are accepted", () => {
+  for (const value of ["25.50", 25.5]) {
+    const result = assessOpportunity({ ...base, rewardAmount: value });
+    assert.ok(!result.stages[2].blockers.includes("reward_missing_or_invalid"));
+  }
+});
+
+test("invalid timezone is rejected", () => {
+  const result = assessOpportunity({ ...base, deadlineTimezone: "Mars/Olympus" });
+  assert.ok(result.stages[1].blockers.includes("deadline_timezone_missing_or_invalid"));
+});
+
+test("stale and future observations are rejected", () => {
+  const stale = assessOpportunity({ ...base, observedAt: new Date(Date.now() - 11 * 60 * 1000).toISOString() });
+  assert.ok(stale.stages[0].blockers.includes("evidence_observation_stale"));
+  const future = assessOpportunity({ ...base, observedAt: new Date(Date.now() + 2 * 60 * 1000).toISOString() });
+  assert.ok(future.stages[0].blockers.includes("observation_time_in_future"));
+});
+
+test("chain id and decimals require safe integer types", () => {
+  const chain = assessOpportunity({ ...base, chainId: "8453" });
+  assert.ok(chain.stages[2].blockers.includes("network_not_base_mainnet"));
+  const decimals = assessOpportunity({ ...base, tokenDecimals: "6" });
+  assert.ok(decimals.stages[2].blockers.includes("token_decimals_not_six"));
+});
