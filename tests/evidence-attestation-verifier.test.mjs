@@ -127,3 +127,11 @@ test("rejects unsafe JSON integer literals", async () => {
   const result = await verifyAttestation(raw, f.options);
   assert.equal(result.code, "json_or_unicode_invalid");
 });
+
+test("rejects malformed UTF-8 byte input", async () => {
+  const result = await verifyAttestation(new Uint8Array([0x7b, 0x22, 0x61, 0x22, 0x3a, 0xc3, 0x28, 0x7d]), {
+    trustedKeys: {},
+    reserveReplay: async () => true
+  });
+  assert.equal(result.code, "json_or_unicode_invalid");
+});
