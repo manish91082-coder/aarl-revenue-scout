@@ -16,7 +16,7 @@ const identity = /\b(kyc|know your customer|government id|passport|identity veri
 const cost = /\b(stake|bond|deposit|entry fee|submission fee|paid tool|purchase|subscription|buy credits|gas fee)\b/i;
 
 function amountUSDCBase(raw) {
-  if (raw === null || raw === undefined || !/^\\d+$/.test(String(raw))) return null;
+  if (raw === null || raw === undefined || !/^\d+$/.test(String(raw))) return null;
   return BigInt(String(raw));
 }
 function formatUSDCBase(base) {
