@@ -78,6 +78,14 @@ test("unknown costs, fees, stake and gas fail closed", () => {
   assert.ok(result.stages[2].blockers.includes("owner_gas_outlay_nonzero_or_unknown"));
 });
 
+test("blank, whitespace and null cost values cannot masquerade as zero", () => {
+  for (const value of ["", "   ", null]) {
+    const result = assessOpportunity({ ...base, totalFees: value });
+    assert.equal(result.qualifiedState, "VERIFIED");
+    assert.ok(result.stages[2].blockers.includes("fees_nonzero_or_unknown"));
+  }
+});
+
 test("expired listing cannot pass VERIFIED", () => {
   const result = assessOpportunity({ ...base, deadlineAt: "2020-01-01T00:00:00Z" });
   assert.equal(result.qualifiedState, "DISCOVERED");
