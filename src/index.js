@@ -15,6 +15,7 @@ const PROMO_PATTERNS = [
   /give\s+(?:a\s+)?star\s+to\s+(?:the\s+)?(?:open.source\s+)?project/i,
   /follow\s+(?:our|us|the)\s+(?:x|twitter|bluesky|github)/i,
   /share\s+(?:your|the)\s+findings\s+on\s+(?:x|twitter|bluesky)/i
+  /\b(?:publish|post|share|thread|tweet|promote|promotion)\b[\s\S]{0,120}\b(?:x|twitter|bluesky|medium|dev\.to|linkedin|reddit|instagram|tiktok)\b/i,
 ];
 const AGE_PATTERNS = [
   /first.timers?\s+only/i,
