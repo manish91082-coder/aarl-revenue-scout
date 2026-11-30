@@ -2,6 +2,10 @@ name: AARL hourly Jobbi USDC discovery
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'dispatch/jobbi-hourly.trigger'
   schedule:
     - cron: "17 * * * *"
 
