@@ -79,17 +79,16 @@ export function assessOpportunity(input = {}, nowMs = Date.now()) {
   if (x.rollbackPlanVerified !== true) execution.push("rollback_plan_unverified");
   stages.push({ state: "EXECUTION_READY", blockers: execution });
 
-  let qualifiedState = "DISCOVERED";
+  let qualifiedState = null;
   for (const stage of stages) {
     if (stage.blockers.length !== 0) break;
     qualifiedState = stage.state;
   }
-  const firstIncomplete = stages.find(stage => stage.state === qualifiedState);
-  const nextStage = QUALIFICATION_STATES[QUALIFICATION_STATES.indexOf(qualifiedState) + 1] || null;
+  const firstBlocked = stages.find(stage => stage.blockers.length !== 0);
   return {
     qualifiedState,
-    nextStage,
-    blockers: firstIncomplete?.blockers || [],
+    nextStage: firstBlocked?.state || null,
+    blockers: firstBlocked?.blockers || [],
     stages,
     executionAuthorization: false,
     moneyMovementAuthorized: false
