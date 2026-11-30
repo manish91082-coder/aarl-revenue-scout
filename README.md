@@ -96,3 +96,7 @@ See [SECURITY.md](SECURITY.md). Preserve MetaMask Guard Mode and the zero rollin
 ## First Cloudflare Workers Builds deployment
 
 On 30 Nov 2026 the owner connected this repository to the existing `aarl-revenue-scout-v12` Worker and configured the migration-aware `npm run deploy` command. The first main-branch push is used to verify the connected build pipeline; check the Cloudflare deployment and D1 binding before declaring the new source live.
+
+## Remote execution bridge
+
+GitHub Actions now includes a fail-closed OIDC bridge adapter for a separately hosted signer: [AARL Remote Execution Bridge](docs/AARL_REMOTE_EXECUTION_BRIDGE.md). The adapter contains no wallet secrets and does not itself sign, claim or submit. It remains blocked until a persistent isolated signer endpoint is provisioned and configured with the repository variables `AARL_SIGNER_URL` and `AARL_SIGNER_AUDIENCE`. Do not copy the Taskmarket keystore or device API token into GitHub, Cloudflare, D1, logs or chat. The existing Cloudflare Worker remains read-only.
