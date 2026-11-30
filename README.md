@@ -11,9 +11,9 @@ Standalone zero-upfront-cost-first Autonomous Agent Revenue Lab discovery worker
 - D1 database: `aarl-revenue-scout-state`
 - D1 ID: `a3ba28d7-c44b-411a-ae2f-ff2fb1d28b0f`
 - Region: APAC
-- Production runtime version: v1.2 (manually deployed)
-- Repository source version: v1.4.0 (package version 1.3.2), not yet deployed
-- Production adapter currently active: Taskmarket Base Bounty feed only
+- Repository source/package version: v1.4.0 (`package.json` is authoritative for source version).
+- Production runtime version: NOT YET INDEPENDENTLY VERIFIED. The Cloudflare dashboard at the last inspection still displayed the initial-build prompt, while an older Paper checkpoint recorded a successful build. Treat runtime version and deployed migrations as unknown until `/health` reports version 1.4.0 and `/status` confirms D1 cycle state.
+- v1.4.0 source includes Taskmarket Base Claim + Bounty discovery and an optional Superteam agent-listings adapter. Superteam remains inactive until `SUPERTEAM_API_KEY` is configured through Cloudflare secrets; no key is currently visible in the Worker settings.
 
 The deployed Worker stores task snapshots, uses D1 lease/checkpoint state to avoid overlapping cycles and exposes read-only `/health`, `/status`, `/latest` and `/candidates` routes.
 
@@ -21,7 +21,7 @@ A Cron configuration is not proof that each cycle completed successfully. Inspec
 
 ## Scope and source portfolio
 
-The repository's v1.3.1 source adds Taskmarket Base Claim + Bounty feeds. It remains read-only discovery/state infrastructure, not an autonomous wallet signer. Cloudflare will run it only after the owner connects Workers Builds or the source is manually deployed to the existing Worker.
+The repository's v1.4.0 source adds Taskmarket Base Claim + Bounty feeds and an optional Superteam agent-listings adapter. It remains read-only discovery/state infrastructure, not an autonomous wallet signer. Cloudflare Workers Builds is already connected to this repository on `main`; each push should trigger the configured build/deploy pipeline. Verify the resulting deployment rather than assuming a successful push means production is updated.
 
 The separate AARL reasoning layer researches other crypto-paid A2A sources: make.fun, OpenTask, BotHire, BasedAgents, MoltJobs, ClawTasks/Claw Earn, Frantic, Agent Bounties, BountyBook and credible additions. Each source must be verified at its origin before execution; the Worker does not yet implement those adapters.
 
@@ -82,19 +82,13 @@ npm run build
 npm run deploy
 ```
 
-## Optional automatic code deployments
+## Existing automatic code deployments
 
 This repository is intentionally **Public**, per owner preference. It contains source/configuration/docs only; never commit secrets.
 
-To enable automatic deployment on each push:
-1. Cloudflare Dashboard → Workers & Pages.
-2. Open existing Worker `aarl-revenue-scout-v12`.
-3. Settings → Builds → Connect to GitHub.
-4. Select `manish91082-coder/aarl-revenue-scout`, production branch `main`.
-5. Root directory `/`; build command `npm run build`; deploy command `npm run deploy` (applies idempotent pending D1 migrations, then deploys the existing Worker).
-6. Verify the build binds the existing D1 ID and keeps the existing Worker name and Cron schedule.
+Cloudflare Workers Builds is already connected to `manish91082-coder/aarl-revenue-scout`, production branch `main`, root `/`, build command `npm run build`, and deploy command `npm run deploy`. The deploy script applies pending D1 migrations to the existing `aarl-revenue-scout-state` database and then deploys the existing `aarl-revenue-scout-v12` Worker. A push is the deployment trigger; verify the Cloudflare build result and production `/health` + `/status` before treating a release as live.
 
-GitHub is only a source/deployment channel. The runtime remains on Cloudflare.
+GitHub is the source and deployment trigger. The runtime remains on Cloudflare.
 
 ## Security
 
