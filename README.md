@@ -67,7 +67,7 @@ To enable automatic deployment on each push:
 2. Open existing Worker `aarl-revenue-scout-v12`.
 3. Settings → Builds → Connect to GitHub.
 4. Select `manish91082-coder/aarl-revenue-scout`, production branch `main`.
-5. Root directory `/`; build command `npm test`; deploy command `npm run deploy`.
+5. Root directory `/`; build command `npm run build`; deploy command `npm run deploy`.
 6. Verify the build binds the existing D1 ID and keeps the existing Worker name and Cron schedule.
 
 GitHub is a source/deployment channel only. The runtime remains on Cloudflare.
