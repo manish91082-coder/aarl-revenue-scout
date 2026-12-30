@@ -6,8 +6,6 @@ on:
     branches: [main]
     paths:
       - 'dispatch/jobbi-hourly.trigger'
-  schedule:
-    - cron: "17 * * * *"
 
 permissions:
   contents: read
